@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-28
+
+**A dependency release that also closes the 2026-10-07 audit's High findings**, measured on five
+cards (RTX 5060 Ti, 3090, 4090, 5090 and an A100): outputs bitwise identical to 0.4.0 on every
+one; this crate's kernels unchanged on the consumer cards, the A100's forward −1.3 %; the canvas
+training step 0.54 % faster than with 0.4.0, at 0.88× PyTorch's time. Every number and its
+report: `RESULTS.md`; the plan and its status: `docs/roadmap-v0.5.0.md`.
+
 ### Changed
 
 - **MSRV 1.88 → 1.94, and candle-core 0.11.1** (`candle-core = "0.11.1"`). candle-core 0.11.1

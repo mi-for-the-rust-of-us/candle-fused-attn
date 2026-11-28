@@ -11,6 +11,29 @@
 > **ἐξ ἐλαχίστου πλεῖστον** · *ex elakhístou pleîston* · from the least, the most<br>
 > **ἐξ ὀλίγων πολλά** · *ex olígōn pollá* · from few things, many
 
+> 🆕 **`0.5.0` makes the backward's bits independent of the driver.** The crate ships PTX, which
+> the driver compiles at load, free to fuse an unrounded multiply and add, or not: each such pair
+> is now written in the form today's compiler produces, and `scripts/check-fmad.sh` fails if one
+> comes back. candle-core 0.11.1 and MSRV 1.94 clear the eight `zip` advisories; the hardware floor
+> is stated as it is, compute capability 8.0 (a Turing GPU now gets an error naming the shared
+> memory it lacks); empty inputs give empty outputs instead of a panic; the A100's forward is
+> 1.3 % faster. Outputs bitwise identical to 0.4.0 on five cards, and the canvas training step
+> 0.54 % faster, at 0.88× PyTorch's time. See [`CHANGELOG.md`](CHANGELOG.md),
+> [`docs/roadmap-v0.5.0.md`](docs/roadmap-v0.5.0.md) and [`RESULTS.md`](RESULTS.md).
+
+> 🚀 **`0.4.0` splits the backward's paired products across the block.** Half the threads compute
+> S while the other half compute dP, then dV and dK the same way: shared-load instructions
+> −20.9 %, outputs bitwise identical to 0.3.0, backward kernel −5.6 to −6.9 % on four consumer
+> cards. Measured on five cards, a first A100 included, where PyTorch's fp32 SDPA (3xTF32 on
+> tensor cores) is 1.7× faster, and the README says so. See [`CHANGELOG.md`](CHANGELOG.md) and
+> [`docs/devlog.md`](docs/devlog.md) (FA14–FA17).
+
+> 🚀 **`0.3.0` overlaps loads with math, forward and backward.** K and V tiles arrive by
+> `cp.async`, in FlashAttention-2's order, while the other product computes: forward kernel −37 to
+> −44 % inside training calls, backward −9 to −16 %, outputs bitwise identical to 0.2.0, forward
+> and forward + backward faster than PyTorch's fp32 SDPA on the RTX 5060 Ti, 4090 and 5090. See
+> [`CHANGELOG.md`](CHANGELOG.md) and [`docs/roadmap-v0.3.0.md`](docs/roadmap-v0.3.0.md).
+
 A fused **fp32** scaled-dot-product attention for [candle](https://github.com/huggingface/candle),
 **forward and backward**, with a **bit-reproducible backward**: custom ops over **stock candle
 0.11**, nothing to patch.

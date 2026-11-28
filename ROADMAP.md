@@ -14,6 +14,16 @@ comparable across seeds, cards and days. Everything below is ranked by what that
 
 ## Current state
 
+**v0.5.0** shipped 2026-11-28. *The backward's bits no longer depend on the driver.* Every
+multiply-add pair the driver's JIT could fuse or not is written in the form today's compiler
+produces, guarded by `scripts/check-fmad.sh`; candle-core 0.11.1 and MSRV 1.94 (the eight `zip`
+advisories cleared); the floor stated as compute capability 8.0 (B1); empty inputs no longer fail
+(B2); the A100's forward −1.3 % with a register budget for two blocks per SM (P2). Measured on five
+cards: outputs bitwise identical to 0.4.0 on every one; the canvas training step 0.54 % faster, at
+0.88× PyTorch's time (candle patched 0.11.1). Plan, done criteria and status:
+[`docs/roadmap-v0.5.0.md`](docs/roadmap-v0.5.0.md); measurements: [`docs/devlog.md`](docs/devlog.md)
+FA18–FA19; every number: [`RESULTS.md`](RESULTS.md).
+
 **v0.4.0** shipped 2026-10-05. *The backward splits each product pair across the block's two
 halves, outputs unchanged bit for bit.* Half the threads compute S, the other half dP; then half
 accumulate dV, half dK: −21 % shared loads at the same tiles, shared memory and occupancy.
@@ -39,15 +49,6 @@ every number: [`RESULTS.md`](RESULTS.md).
 computes dK, dV and a dQ partial in one pass, the dQ partials added in key-block order.
 
 ---
-
-## Next: 0.5.0 (scope chosen 2026-11-28)
-
-A dependency release that also closes the 2026-10-07 audit's High findings: candle-core 0.11.1
-and MSRV 1.94 (which clears the eight `zip` advisories), the hardware floor stated right (B1), the
-backward's bits independent of the driver's JIT (P1), no panic on empty inputs (B2), the audit's
-quick fixes, `__launch_bounds__` on the A100's forward if it pays (P2), then a rental round on four
-cards and the canvas training step. Plan, done criteria and status:
-[`docs/roadmap-v0.5.0.md`](docs/roadmap-v0.5.0.md).
 
 ## Right after 0.5.0 (chosen 2026-11-28)
 

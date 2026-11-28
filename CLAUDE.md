@@ -67,7 +67,9 @@ caught a script committed without its executable bit, which would have failed th
    also refresh the reports the README cites (`bench/compare.py`, see above).
 2. **Bump, in one commit**: `version` in `Cargo.toml`; `cargo check` to update `Cargo.lock` (every
    workflow command runs `--locked`); rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` with a
-   fresh empty `## [Unreleased]` above it; update any version the README states. Commit as
+   fresh empty `## [Unreleased]` above it; update any version the README states; rotate the
+   README's "what's new" banner (🆕 for this release, the previous 🆕 to 🚀, the oldest of the
+   three dropped; one paragraph each, as hypomnesis does). Commit as
    `bump version to vX.Y.Z, update changelog date`.
 3. **Then `scripts/ci-local.sh` again.** Against the bumped version it now ends with `cargo publish
    --dry-run`, which packages and builds exactly what will ship: missing metadata, `exclude`
