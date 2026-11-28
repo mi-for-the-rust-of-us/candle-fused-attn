@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - `bench/box.sh` and `bench/remote_box.sh` measure against `BASE=v0.5.0` by default.
+- `bench/remote_box.sh send` checks the box's network before sending anything: a request to
+  crates.io padded to 3 kB, which fails fast where full-size packets are dropped (a path-MTU black
+  hole: cargo's TLS handshake then hangs, as on a rented RTX 5090 in devlog FA19). Its header
+  names the fallback when vast's ssh proxy refuses the key: the box's direct address.
 
 ## [0.5.0] - 2026-11-28
 

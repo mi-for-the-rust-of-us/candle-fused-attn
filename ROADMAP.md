@@ -72,11 +72,6 @@ computes dK, dV and a dQ partial in one pass, the dQ partials added in key-block
   alone). On the next rental: v0.4.0's kernels built against candle 0.11.1, alternated with 0.5.0,
   so that only our code differs.
 
-- **A network check in `bench/remote_box.sh send`**, before anything is built: a padded request
-  to crates.io (a 3 kB header), failing fast on a path-MTU black hole (FA19's first 5090: cargo's
-  TLS handshake never completed, two runs lost); and the box's direct address as the documented
-  fallback when vast's ssh proxy refuses the key (FA19's 4090).
-
 ## Next: candidates (not yet chosen)
 
 - **The A100 (and datacenter cards), in two steps.** First, *why* it is slower: a profile with

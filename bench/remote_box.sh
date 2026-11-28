@@ -9,7 +9,9 @@
 #   bash bench/remote_box.sh <host> <port> <label> status   # the last lines of its log, and whether it has finished
 #   bash bench/remote_box.sh <host> <port> <label> pull     # target/box/<label>/ -> target/box-home/<label>/
 # Extra environment for box.sh (BASE, ROUNDS) passes through `run`.
-# One attempt per command: if the box refuses SSH, look at the dashboard, do not loop.
+# One attempt per command: if the box refuses SSH, look at the dashboard, do not loop. A fresh box
+# whose ssh proxy (sshN.vast.ai) refuses the key may accept it at its direct address: `vas --wide`
+# shows it (DIRECT, ip:port); pass that as <host> <port> (FA19's RTX 4090).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 host="${1:?host}"; port="${2:?port}"; label="${3:?label}"; cmd="${4:?send|run|status|pull}"
@@ -21,6 +23,14 @@ remote_dir="/root/candle-fused-attn"
 
 case "$cmd" in
   send)
+    # The box's network first, before anything is sent or built (FA19's first RTX 5090): a path
+    # whose full-size packets are dropped passes a small curl but hangs cargo's TLS handshake to
+    # crates.io ("transfer too slow ... 0 bytes"); a request padded to 3 kB shows it in seconds.
+    "${SSH[@]}" 'bash -s' <<'NET' || { echo "network check failed: this box cannot reach crates.io with a full-size request (path-MTU black hole?); rent another" >&2; exit 1; }
+pad=$(head -c 3000 /dev/zero | tr '\0' a)
+curl -sf -o /dev/null -m 20 -H "X-Pad: $pad" https://index.crates.io/config.json
+NET
+    echo "network: crates.io answers a 3 kB request"
     bundle="target/remote/candle-fused-attn.bundle"
     mkdir -p target/remote
     git bundle create "$bundle" --all
