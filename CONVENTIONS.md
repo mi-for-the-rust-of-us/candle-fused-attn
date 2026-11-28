@@ -483,12 +483,13 @@ composition), the arithmetic that must not be contracted uses explicitly rounded
 
 The same holds for determinism itself, because the crate ships PTX: the driver compiles it at load,
 and a PTX `mul` / `add` / `sub` without a rounding modifier may be fused into an FMA by that
-compiler or not. So **no pair that today's ptxas would fuse is left in the kernels**: each is
-written as the form ptxas produces, fused (`fmaf`) or rounded on its own (`__fmul_rn`, `__fsub_rn`),
-with a `// DETERMINISM:` comment. The check cannot see a pair ptxas declines to fuse (one is left
-today, harmless: `expf`'s final multiply by a power of two, then `psum += p` in the forward; a
-static check is planned, ROADMAP). `scripts/check-fmad.sh` requires the SASS of `ptxas --fmad=true`
-and `--fmad=false` to be identical on every target (2026-10-07 audit, P1).
+compiler or not. So **no such pair is left in the kernels**: each is written as the form ptxas
+produces, fused (`fmaf`) or rounded on its own (`__fmul_rn`, `__fsub_rn`, `__fadd_rn`), with a
+`// DETERMINISM:` comment. `scripts/check-fmad.sh` checks both ways on every target (2026-10-07
+audit, P1): the SASS of `ptxas --fmad=true` and `--fmad=false` must be identical (the pairs today's
+ptxas fuses), and `scripts/check-contraction.py` must find no unrounded f32 multiply feeding an
+unrounded add or subtract in the PTX (every pair, fused today or not; since 2026-11-28, after
+0.5.0, when it found the last one: `expf`'s final multiply by a power of two, then `psum += p`).
 
 ---
 

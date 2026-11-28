@@ -47,8 +47,9 @@ MSRV, alone flagged `float_cmp` in the tests and `similar_names` in an example).
   (`to_bits()` equality), never a tolerance.
 - **No contraction left to the driver.** A kernel change keeps `scripts/check-fmad.sh` green
   (`ci-local.sh` runs it): an unrounded `a * b + c` in the PTX is fused or not by the driver's
-  JIT, so the bits would follow the installed driver. Pin it with `fmaf`, `__fmul_rn` or
-  `__fsub_rn`, choosing the form today's ptxas produces, and check the SASS and `ptxas -v` on
+  JIT, so the bits would follow the installed driver (the script also scans the PTX for any
+  unrounded multiply feeding an add or subtract, `scripts/check-contraction.py`). Pin it with
+  `fmaf`, `__fmul_rn`, `__fsub_rn` or `__fadd_rn`, choosing the form today's ptxas produces, and check the SASS and `ptxas -v` on
   sm_80/86/89/120a before and after: on 2026-11-28 a `__fmul_rn` in the forward kept the
   arithmetic but made sm_80-89 spill, where `__fsub_rn` on the other operand did not.
 

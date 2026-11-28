@@ -158,7 +158,7 @@ step "rustdoc, private items" stable \
 step "cargo-deny" stable 'cargo deny check'
 # Not in a workflow, as CONVENTIONS § Python asks: the doctests of the measurement scripts
 # (stdlib imports only at module level, so no torch needed).
-step "Python doctests, bench/" stable 'python3 -m doctest bench/compare.py bench/bitwise.py bench/ab.py'
+step "Python doctests, bench/ and scripts/" stable 'python3 -m doctest bench/compare.py bench/bitwise.py bench/ab.py scripts/check-contraction.py'
 
 # publish.yml, job `verify` (stable): its fmt / clippy / tests / tutorial / rustdoc steps are the
 # ones above; these two are its own.

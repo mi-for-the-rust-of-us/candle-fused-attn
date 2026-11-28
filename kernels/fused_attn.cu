@@ -578,7 +578,15 @@ extern "C" __global__ void FW_BOUNDS fattn_fwd_f32_d64(
         // (UNFUSE_FMA, pytorch#121558). Here the unfused form is kept, as today.
         const float p = m_new == -INFINITY ? 0.0f : expf(__fsub_rn(s[r][jj], m_new));
         Ps[(r0 + r) * LD + tx + 16 * jj] = p;
-        psum += p;
+        // DETERMINISM: the add rounded on its own (__fadd_rn). expf ends with a multiply by
+        // 2^i (its range reduction), left unrounded in the PTX: `psum += p` could be fused with
+        // it by the JIT. ptxas does not today, and the product is exact unless p is subnormal,
+        // but the bits must not hang on either; scripts/check-contraction.py finds no unrounded
+        // multiply feeding an add or subtract.
+        // REFERENCE: softmax.h `reduce_sum` (FlashAttention-2, as vendored in candle 0.11's
+        // candle-flash-attn) -- the same running `x + y` over a row (`SumOp`, utils.h), after
+        // exp2f, which has no trailing multiply to fuse.
+        psum = __fadd_rn(psum, p);
       }
       // DETERMINISM: l and acc accumulate over key tiles in index order, one thread per element.
       l[r] = l[r] * alpha + row_sum16(psum);

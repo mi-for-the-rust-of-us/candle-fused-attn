@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **No multiply-add pair is left to the driver's compiler, not even one it declines to fuse
+  today.** 0.5.0 pinned every pair today's `ptxas` fuses; one more stayed open in the forward
+  (`expf`'s final multiply by a power of two, then the row sum's `psum += p`: 16 per thread), which
+  `ptxas` does not fuse today but a future driver could. It is now an explicitly rounded add
+  (`__fadd_rn`). The SASS and `ptxas -v` are identical to 0.5.0's on sm_80, 86, 89 and 120a,
+  natively and in the below-8.0 variant, so every output bit is unchanged. New
+  `scripts/check-contraction.py` (run by `scripts/check-fmad.sh`) scans the PTX for any unrounded
+  f32 multiply feeding an unrounded add or subtract.
+
 ### Changed
 
 - `bench/box.sh` and `bench/remote_box.sh` measure against `BASE=v0.5.0` by default.

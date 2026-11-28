@@ -52,14 +52,6 @@ computes dK, dV and a dQ partial in one pass, the dQ partials added in key-block
 
 ## Right after 0.5.0 (chosen 2026-11-28)
 
-- **A static contraction check, then the last pair pinned.** `scripts/check-fmad.sh` compares
-  `ptxas --fmad=true` with `--fmad=false`, so it sees only the pairs today's ptxas fuses. Add a
-  PTX check: no unrounded `mul.f32` whose result feeds an unrounded `add` / `sub`. It will flag
-  the one left today (found by the pre-0.5.0 review): `expf`'s final multiply by a power of two,
-  then `psum += p` in the forward, harmless (the product is exact unless `p` is subnormal); pin
-  it (`__fadd_rn`), check the SASS and the bits are unchanged, and the README can then say "no
-  pair left" without qualification.
-
 - **candle 0.11.1's elementwise regression, reported upstream.** In 0.11.0 → 0.11.1, inside our
   training call, `badd` / `bmul` went +19 / +25 % on an RTX 3090, +5 / +14 % on a 4090, +8 / +7 %
   on a 5060 Ti (devlog FA19; `fast_sum` −28 to −38 % everywhere, the 5090 and A100 net faster). A

@@ -30,6 +30,7 @@ per-release roadmaps ([`roadmap-v0.3.0.md`](roadmap-v0.3.0.md)); shipped history
 | [FA17](#fa17--fa14-on-three-rented-cards-rtx-5090-rtx-4090-and-a-first-a100) | 2026-10-05 | does FA14 hold off the 5060 Ti, and where does the crate stand on a datacenter card? | P1–P4 **met** (backward −5.7 / −5.6 / −0.5 %; SDPA 1.73× faster than ours on the A100); P5 not measurable on vast |
 | [FA18](#fa18--nothing-left-to-the-drivers-jit-v050-step-3) | 2026-11-28 | can every mul/add pair the driver could fuse be pinned without changing a bit or a cycle? | **met** on the 5060 Ti: bitwise identical to 0.4.0 (native and below-8.0), training call −0.1 % (not separated); sm_80–89 bits left to the rental round |
 | [FA19](#fa19--v050-on-four-rented-cards-and-p2-on-the-a100) | 2026-11-28 | does 0.5.0 stay bitwise identical to 0.4.0 on four rented cards, and does `__launch_bounds__(NT, 2)` speed the A100's forward? | P1–P3, P6 **met** (bitwise identical on all four; trainer `e468259` 0.54 % faster, 0.88× PyTorch); P4's rule met, its range missed (forward −1.3 %): P2 kept |
+| [FA20](#fa20--the-last-pair-pinned-and-a-static-check-after-050) | 2026-11-28 | can the one pair `ptxas` declines to fuse be pinned without changing the code it emits? | **met**: SASS and `ptxas -v` identical on 8 targets; 16 unrounded pairs → 0 |
 
 ---
 
@@ -1353,3 +1354,25 @@ against `822f587` (the kernels of `e468259`).
 Reports: `2026-11-28-rtx5060ti-{bitwise,compare,ab-v0.4.0-vs}-v0.5.md` (the A/B report holds
 both runs).
 
+## FA20 — the last pair pinned, and a static check (after 0.5.0)
+
+*2026-11-28, after the 0.5.0 tag. Not a timing: a check of the code `ptxas` emits.*
+
+**Why.** FA18 pinned every multiply-add pair that today's `ptxas` fuses, and `check-fmad.sh`
+(`--fmad=true` against `--fmad=false`) guards them; it cannot see a pair `ptxas` declines to fuse.
+The pre-rental review found one: `expf`'s final multiply by a power of two (its range reduction),
+then `psum += p` in the forward's row sum. A future driver could fuse it.
+
+**What.** `scripts/check-contraction.py` scans the PTX for an unrounded `mul.f32` whose result
+feeds an unrounded `add.f32` / `sub.f32` (6 doctests). On 0.5.0's kernel it finds 16 per target
+(4 rows × 4 columns of `psum += p`), on sm_80, 86, 89 and 120a, native and `FATTN_SYNC_LOADS`, and
+nothing else: no other pair, none in the backward or the D kernel (nvcc already emits
+`l * alpha + …` as an FMA). The add is now `psum = __fadd_rn(psum, p)`, with a REFERENCE to
+FlashAttention-2's `reduce_sum` (`SumOp`'s plain `x + y`, after `exp2f`, which has no trailing
+multiply).
+
+**Result.** On all 8 targets: SASS identical to 0.5.0's (addresses stripped, encodings kept),
+`ptxas -v` identical (registers, spills), and 0 unrounded pairs in the PTX. Identical SASS means
+identical outputs, bit for bit, on every card those targets cover, so no GPU run was needed.
+`check-fmad.sh` now runs the scan on each PTX it builds; the README, crate docs, tutorial and
+CONVENTIONS drop the "today's ptxas" qualifier.

@@ -72,9 +72,9 @@ backward, single-head).
 - **A deterministic backward in one pass**: each key block computes dK, dV and a dQ partial, and
   the key blocks add their dQ partials **in key-block order** (a turn counter per query tile).
   Reruns are bit-identical; PyTorch's fp32 backward adds the same partials in arrival order.
-  Scope: tested on one machine (build, driver, card). Every multiply-add pairing that today's
-  `ptxas` would fuse is fixed in the source, not left to the driver's compiler
-  (`scripts/check-fmad.sh`); across architectures the bits may differ (`expf` uses the GPU's
+  Scope: tested on one machine (build, driver, card). No multiply-add pairing is left to the
+  driver's compiler: each is fixed in the source (`scripts/check-fmad.sh`, which also scans the
+  PTX); across architectures the bits may differ (`expf` uses the GPU's
   `ex2.approx`).
 - **No copies, no glue on the qkv path**: q, k, v are read through their strides, O is written in
   the merge-heads layout, and the backward writes one gradient shaped like the projection. On an

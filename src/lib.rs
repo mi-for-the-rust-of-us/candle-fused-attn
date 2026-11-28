@@ -17,8 +17,8 @@
 //! On CUDA: a FlashAttention-2-style forward (online softmax, the `[seq, seq]` scores never
 //! written) and a deterministic backward in two kernels: `D = rowsum(dO ∘ O)`, then one pass per
 //! key block that adds the dQ partials in key-block order. Reruns are bit-identical on one machine
-//! (build, driver, card); every multiply-add pairing today's `ptxas` would fuse is fixed in the
-//! source, not left to the driver's compiler; across GPU architectures `expf` (`ex2.approx`) may
+//! (build, driver, card); no multiply-add pairing is left to the driver's compiler, each is fixed
+//! in the source; across GPU architectures `expf` (`ex2.approx`) may
 //! round differently. Both kernels copy their next tiles with asynchronous loads (`cp.async`,
 //! compute capability 8.0+) while the current tile computes. On CPU: the composed reference, so
 //! every test runs anywhere. It works against STOCK candle: the `PTX` is loaded into candle's own
