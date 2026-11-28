@@ -158,6 +158,27 @@ fn check(device: &Device, (b, s, h, d): (usize, usize, usize, usize), causal: bo
     }
 }
 
+/// Batch 0 and sequence 0 on `device`: both entry points, causal and not, give an empty output
+/// and an empty gradient, as candle's own ops do (on CUDA, 0.4 panicked inside cudarc).
+fn check_empty(device: &Device) {
+    let (h, d) = (2, 64);
+    for (b, s) in [(0, 5), (2, 0)] {
+        let (qkv, w) = inputs(b, s, h, d, device);
+        for causal in [false, true] {
+            for path in [Path::Fused, Path::FusedQkv] {
+                let (o, g) = run(path, &qkv, &w, h, d, causal);
+                assert_eq!(o.dims(), &[b, s, h * d], "{path:?} b{b} s{s}: output");
+                assert_eq!(g.dims(), &[b, s, 3 * h * d], "{path:?} b{b} s{s}: gradient");
+            }
+        }
+    }
+}
+
+#[test]
+fn cpu_empty_inputs_give_empty_outputs() {
+    check_empty(&Device::Cpu);
+}
+
 #[test]
 fn cpu_matches_composed_autograd() {
     for causal in [false, true] {
@@ -218,6 +239,12 @@ mod cuda {
                 check(&dev, shape, causal, 5e-6);
             }
         }
+    }
+
+    #[test]
+    fn cuda_empty_inputs_give_empty_outputs() {
+        let Ok(dev) = Device::new_cuda(0) else { return };
+        check_empty(&dev);
     }
 
     /// dQ is summed across key blocks under turn counters, so scheduling decides WHEN each block

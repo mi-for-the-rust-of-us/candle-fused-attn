@@ -291,6 +291,18 @@ pub fn cuda_of<'a>(name: &str, s: &'a Storage) -> Result<&'a CudaStorage> {
     }
 }
 
+/// The f32 data of `st` from element `start` on, or an error naming `what` when `start` is past
+/// its end: cudarc's `slice` would panic there (`try_slice(..).unwrap()`).
+pub fn tail<'a>(st: &'a CudaStorage, start: usize, what: &str) -> Result<CudaView<'a, f32>> {
+    let data = st.as_cuda_slice::<f32>()?;
+    data.try_slice(start..).ok_or_else(|| {
+        Error::Msg(format!(
+            "fused_attention: {what} starts at element {start}, past its storage of {}",
+            data.len()
+        ))
+    })
+}
+
 /// A `[b, h, s, d]` view over a CUDA storage: `offset` floats past the layout's start, with the
 /// given (batch, head, seq) strides.
 pub fn view<'a>(
@@ -300,9 +312,7 @@ pub fn view<'a>(
     [sb, sh, ss]: [usize; 3],
 ) -> Result<View<'a>> {
     Ok(View {
-        data: st
-            .as_cuda_slice::<f32>()?
-            .slice(l.start_offset() + offset..),
+        data: tail(st, l.start_offset() + offset, "an operand")?,
         strides: [i64_of(sb)?, i64_of(sh)?, i64_of(ss)?],
     })
 }

@@ -105,7 +105,8 @@ pub(crate) type Dims = (usize, usize, usize, usize);
 ///   dimension, each third split into `heads` heads of `head_dim` (a fused `c_attn`/`qkv` linear)
 /// - returns: `[batch, seq, heads·head_dim]` -- heads merged
 ///
-/// The backward writes one gradient shaped like `qkv`.
+/// The backward writes one gradient shaped like `qkv`. An input with `batch` or `seq` 0 gives an
+/// empty output and an empty gradient, on both devices, as candle's own ops do.
 ///
 /// # Errors
 ///
@@ -139,6 +140,9 @@ pub fn fused_attention_qkv(qkv: &Tensor, heads: usize, scale: f32, causal: bool)
 /// - returns: `[batch, heads, seq, head_dim]` -- a transposed view of a contiguous
 ///   `[batch, seq, heads, head_dim]` buffer, so a merge-heads `transpose(1, 2).reshape(..)` is
 ///   free
+///
+/// An input with `batch`, `heads` or `seq` 0 gives an empty output and empty gradients, on both
+/// devices, as candle's own ops do.
 ///
 /// # Errors
 ///
@@ -318,6 +322,38 @@ fn saved(slot: &Mutex<Option<Tensor>>) -> Result<Tensor> {
         .ok_or_else(|| Error::Msg("fused_attention: backward before forward".into()))
 }
 
+/// Whether a `(batch, heads, seq, head_dim)` input has no rows: nothing to compute, and the
+/// CUDA views would slice past an empty storage.
+const fn no_rows((b, h, s, _): Dims) -> bool {
+    b == 0 || h == 0 || s == 0
+}
+
+/// The CPU output of an input with [`no_rows`]: empty, as candle's own ops give; `L` is kept
+/// (empty) so the backward finds it.
+fn empty_cpu(
+    slot: &Mutex<Option<Tensor>>,
+    (b, h, s, _): Dims,
+    shape: Shape,
+) -> Result<(CpuStorage, Shape)> {
+    save(slot, Tensor::zeros((b, h, s), DType::F32, &Device::Cpu)?)?;
+    Ok((CpuStorage::F32(Vec::new()), shape))
+}
+
+/// The CUDA output of an input with [`no_rows`]: empty, allocated by candle (which handles a
+/// zero-sized allocation), no kernel launched; `L` is kept (empty) for the backward.
+#[cfg(feature = "cuda")]
+fn empty_cuda(
+    slot: &Mutex<Option<Tensor>>,
+    dev: &candle_core::CudaDevice,
+    (b, h, s, _): Dims,
+    shape: Shape,
+) -> Result<(candle_core::CudaStorage, Shape)> {
+    use candle_core::backend::BackendDevice;
+    let l = Tensor::zeros((b, h, s), DType::F32, &Device::Cuda(dev.clone()))?;
+    save(slot, l)?;
+    Ok((dev.zeros_impl(&shape, DType::F32)?, shape))
+}
+
 /// `[b, h, s, d]` O → the op's `[b, s, ...]` CPU output.
 fn cpu_output(o: &Tensor, shape: Shape) -> Result<(CpuStorage, Shape)> {
     Ok((
@@ -360,9 +396,9 @@ fn cuda_backward(
     let v = cuda::view(cuda::cuda_of("v", &gv.0)?, gv.1, ov, sv)?;
     let d_o = cuda::view(cuda::cuda_of("grad", &gg.0)?, gg.1, 0, g)?;
     let so = cuda::cuda_of("O", &go.0)?;
-    let ov_ = so.as_cuda_slice::<f32>()?.slice(go.1.start_offset()..);
+    let ov_ = cuda::tail(so, go.1.start_offset(), "O")?;
     let sl = cuda::cuda_of("L", &gl.0)?;
-    let lv = sl.as_cuda_slice::<f32>()?.slice(gl.1.start_offset()..);
+    let lv = cuda::tail(sl, gl.1.start_offset(), "L")?;
     let dev = so.device().clone();
     let dqkv = cuda::backward(&dev, (scale, causal), dims, (&q, &k, &v), (&ov_, &lv), &d_o)?;
     let (b, h, s, d) = dims;
@@ -409,6 +445,10 @@ impl CustomOp3 for FusedAttention {
         l3: &Layout,
     ) -> Result<(CpuStorage, Shape)> {
         let dims = check_shapes(l1, l2, l3)?;
+        let (b, h, s, d) = dims;
+        if no_rows(dims) {
+            return empty_cpu(&self.lse, dims, Shape::from((b, s, h, d)));
+        }
         let (q, k, v) = (
             gather_cpu(s1, l1.start_offset(), dims, bhs_strides(l1)?)?,
             gather_cpu(s2, l2.start_offset(), dims, bhs_strides(l2)?)?,
@@ -416,7 +456,6 @@ impl CustomOp3 for FusedAttention {
         );
         let (o, l) = composed_forward(&q, &k, &v, self.scale, self.causal)?;
         save(&self.lse, l)?;
-        let (b, h, s, d) = dims;
         cpu_output(&o, Shape::from((b, s, h, d)))
     }
 
@@ -432,6 +471,10 @@ impl CustomOp3 for FusedAttention {
     ) -> Result<(candle_core::CudaStorage, Shape)> {
         use candle_core::backend::BackendStorage;
         let dims = check_shapes(l1, l2, l3)?;
+        let (b, h, s, d) = dims;
+        if no_rows(dims) {
+            return empty_cuda(&self.lse, s1.device(), dims, Shape::from((b, s, h, d)));
+        }
         if ![l1, l2, l3].iter().all(|l| float4_aligned(l)) {
             return Err(Error::Msg(
                 "fused_attention: rows must be 16-byte aligned".into(),
@@ -442,7 +485,6 @@ impl CustomOp3 for FusedAttention {
         let v = cuda::view(s3, l3, 0, bhs_strides(l3)?)?;
         let dev = s1.device().clone();
         let (o, l) = cuda::forward(&dev, self.scale, self.causal, dims, &q, &k, &v)?;
-        let (b, h, s, d) = dims;
         save(&self.lse, cuda::tensor_of(l, &dev, &[b, h, s]))?;
         Ok((
             candle_core::CudaStorage::wrap_cuda_slice(o, dev),
@@ -460,6 +502,10 @@ impl CustomOp3 for FusedAttention {
     ) -> Result<(Option<Tensor>, Option<Tensor>, Option<Tensor>)> {
         if q.dtype() != DType::F32 {
             return Err(Error::Msg("fused_attention: f32 only".into()));
+        }
+        if no_rows(q.dims4()?) {
+            let zero = Tensor::zeros_like;
+            return Ok((Some(zero(q)?), Some(zero(k)?), Some(zero(v)?)));
         }
         let l = saved(&self.lse)?;
         let grad = aligned_grad(grad_res)?;
@@ -514,6 +560,10 @@ impl CustomOp1 for FusedAttentionQkv {
 
     fn cpu_fwd(&self, st: &CpuStorage, layout: &Layout) -> Result<(CpuStorage, Shape)> {
         let (dims, strides, [oq, ok, ov]) = qkv_geometry(layout, self.heads)?;
+        let (b, h, s, d) = dims;
+        if no_rows(dims) {
+            return empty_cpu(&self.lse, dims, Shape::from((b, s, h * d)));
+        }
         let start = layout.start_offset();
         let (q, k, v) = (
             gather_cpu(st, start + oq, dims, strides)?,
@@ -522,7 +572,6 @@ impl CustomOp1 for FusedAttentionQkv {
         );
         let (o, l) = composed_forward(&q, &k, &v, self.scale, self.causal)?;
         save(&self.lse, l)?;
-        let (b, h, s, d) = dims;
         cpu_output(&o, Shape::from((b, s, h * d)))
     }
 
@@ -534,6 +583,10 @@ impl CustomOp1 for FusedAttentionQkv {
     ) -> Result<(candle_core::CudaStorage, Shape)> {
         use candle_core::backend::BackendStorage;
         let (dims, strides, [oq, ok, ov]) = qkv_geometry(layout, self.heads)?;
+        let (b, h, s, d) = dims;
+        if no_rows(dims) {
+            return empty_cuda(&self.lse, st.device(), dims, Shape::from((b, s, h * d)));
+        }
         if !layout.start_offset().is_multiple_of(4) || strides.iter().any(|s| !s.is_multiple_of(4))
         {
             return Err(Error::Msg(
@@ -545,7 +598,6 @@ impl CustomOp1 for FusedAttentionQkv {
         let v = cuda::view(st, layout, ov, strides)?;
         let dev = st.device().clone();
         let (o, l) = cuda::forward(&dev, self.scale, self.causal, dims, &q, &k, &v)?;
-        let (b, h, s, d) = dims;
         save(&self.lse, cuda::tensor_of(l, &dev, &[b, h, s]))?;
         Ok((
             candle_core::CudaStorage::wrap_cuda_slice(o, dev),
@@ -559,9 +611,12 @@ impl CustomOp1 for FusedAttentionQkv {
         if qkv.dtype() != DType::F32 {
             return Err(Error::Msg("fused_attention_qkv: f32 only".into()));
         }
+        let (dims, strides, [oq, ok, ov]) = qkv_geometry(qkv.layout(), self.heads)?;
+        if no_rows(dims) {
+            return Ok(Some(qkv.zeros_like()?));
+        }
         let l = saved(&self.lse)?;
         let grad = aligned_grad(grad_res)?;
-        let (dims, strides, [oq, ok, ov]) = qkv_geometry(qkv.layout(), self.heads)?;
         let (b, h, s, d) = dims;
         #[cfg(feature = "cuda")]
         if qkv.device().is_cuda() {

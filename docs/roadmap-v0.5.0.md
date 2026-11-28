@@ -86,9 +86,9 @@ levers, the L2 question.
 | 0 | this plan | — | done |
 | 1 | candle-core 0.11.1, MSRV 1.94, `zip` exceptions dropped | `617a1d2` | done — `ci-local.sh` 19/19 on 1.94 and stable (CUDA tests included); `cargo deny` clean of `zip`; `cudarc` still 0.19.10; on the 5060 Ti candle's own kernels make the training call +1.7 % ([FA18](devlog.md#fa18--nothing-left-to-the-drivers-jit-v050-step-3)), to re-measure in step 7 |
 | 2 | B1: the hardware floor | `032cee2` | done — `check_smem` before `set_attribute`, unit-tested at Turing's 65,536 bytes; floor 8.0 in README, crate docs, tutorial; `ci-local.sh` 19/19 |
-| 3 | P1: nothing left to the JIT | this step's commit, [FA18](devlog.md#fa18--nothing-left-to-the-drivers-jit-v050-step-3) | done on the 5060 Ti — tripwire green (4 targets × 2 variants, fails on v0.4.0); bitwise identical to v0.4.0 native and below-8.0; training call −0.1 % (not separated); sm_80–89 bits to step 7 |
-| 4 | B2: no panic on empty inputs | — | next |
-| 5 | quick fixes: P8, E1, E2, A4, `homepage` | — | — |
+| 3 | P1: nothing left to the JIT | `e4d67a3`, [FA18](devlog.md#fa18--nothing-left-to-the-drivers-jit-v050-step-3) | done on the 5060 Ti — tripwire green (4 targets × 2 variants, fails on v0.4.0); bitwise identical to v0.4.0 native and below-8.0; training call −0.1 % (not separated); sm_80–89 bits to step 7 |
+| 4 | B2: no panic on empty inputs | this step's commit | done — empty output and gradient on CPU and CUDA, as candle's ops (chosen over an error: candle's convention, defined, autograd-consistent); `try_slice` everywhere; tests `cpu_` / `cuda_empty_inputs_give_empty_outputs` |
+| 5 | quick fixes: P8, E1, E2, A4, `homepage` | — | next |
 | 6 | P2: `__launch_bounds__(NT, 2)` on the forward | — | — |
 | 7 | the rental round | — | — |
 | 8 | release 0.5.0 | — | — |

@@ -34,6 +34,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `scripts/ci-local.sh`) fails if any such pair comes back. The determinism scope is now stated:
   bit-identical reruns on one machine (build, driver, card), not across GPU architectures. Found by
   the 2026-10-07 audit (P1).
+- **Empty inputs no longer panic on CUDA.** With batch or sequence 0, both entry points panicked
+  inside cudarc on CUDA and returned candle's `empty tensor for reduce` error on the CPU. Both
+  devices now give an empty output and an empty gradient, as candle's own ops do, without
+  launching a kernel; and the launchers no longer call cudarc's panicking `slice` anywhere. Found
+  by the 2026-10-07 audit (B2).
 
 ## [0.4.0] - 2026-10-05
 
