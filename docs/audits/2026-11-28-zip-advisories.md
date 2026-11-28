@@ -127,7 +127,7 @@ No CHANGELOG entry: nothing user-visible changes, which is how `3821772` and `66
       exceptions and `0BSD`), then confirm `cargo deny check` prints no warnings at all.
 - [x] `ROADMAP.md`: the 0.5.0 item says eight `zip` exceptions and lists all eight ids.
 - [x] `cargo deny check` locally: `advisories ok, bans ok, licenses ok, sources ok`.
-- [ ] Commit on `main` (a `deny.toml` + ROADMAP change, no `.rs`), push, then trigger the CI
+- [x] Commit on `main` (a `deny.toml` + ROADMAP change, no `.rs`), push, then trigger the CI
       workflow with `workflow_dispatch` (or wait for Monday) and confirm the `deny` job is green.
 
 **The 0.5.0 move (as the ROADMAP item describes, plus):**
