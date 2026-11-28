@@ -64,16 +64,19 @@ computes dK, dV and a dQ partial in one pass, the dQ partials added in key-block
   step (~0.3–0.5 %, estimated from FA14's −2.4 % on the attention call) is below what one trainer
   A/B resolves, so it was not measured. The next release's rental re-runs the canvas trainer
   against its PyTorch reference (askesis `torch_vs_candle.sh`, as FA12 did) and updates both.
-- **0.5.0: move to candle-core 0.11.1, MSRV 1.88 → 1.94, drop the four `zip` exceptions.**
-  RUSTSEC-2026-0367/0368/0369 (2026-10-19) and 0429 (2026-11-02) are in `zip` 8.6.0's
-  `extract()`, which neither candle nor this crate calls. candle-core 0.11.1 (2026-10-31) takes
+- **0.5.0: move to candle-core 0.11.1, MSRV 1.88 → 1.94, drop the eight `zip` exceptions.**
+  RUSTSEC-2026-0367/0368/0369 (2026-10-19), 0429 (2026-11-02) and 0545/0546/0547/0548 (published
+  between the 2026-11-16 and 2026-11-23 scheduled runs) are in `zip` 8.6.0: `extract()` and
+  `ZipStreamReader`, which neither candle nor this crate calls, and the AES reader and legacy
+  decoders, behind features that are not compiled
+  ([note](docs/audits/2026-11-28-zip-advisories.md)). candle-core 0.11.1 (2026-10-31) takes
   `zip` 9, but needs Rust 1.94 on x86_64 (AVX-512/AMX intrinsics, a safe `__cpuid_count`) without
   declaring a `rust-version`, so a fresh resolve of 0.4.0 on Rust < 1.94 already fails inside
   candle. Checked 2026-11-06 with 0.11.1 in the lockfile: clippy and the CPU and CUDA tests pass on
   stable, the bitwise backward test included; 1.88–1.93 do not build. The move: `candle-core =
   "0.11.1"` and `rust-version = "1.94"` in `Cargo.toml` (and its MSRV comment), the toolchain in
-  `ci.yml`, `publish.yml`, `scripts/ci-local.sh` and CLAUDE.md, the four ignores out of
-  `deny.toml` (a stale ignore only warns, `advisory-not-detected`), CHANGELOG *Changed*; and
+  `ci.yml`, `publish.yml`, `scripts/ci-local.sh` and CLAUDE.md, all eight `zip` ignores out
+  of `deny.toml` (a stale ignore only warns, `advisory-not-detected`), CHANGELOG *Changed*; and
   re-measure the README's figures, since 0.11.1 also moves `cudarc` 0.17 → 0.19 under our launches.
 
 ## Later (speculative)

@@ -21,9 +21,13 @@ ignore = [
     # `paste` is archived upstream; it reaches us only as a build-time macro
     # dependency of candle's `gemm`, with no replacement until candle moves.
     { id = "RUSTSEC-2024-0436", reason = "unmaintained, transitive via candle-core -> gemm; no upgrade available" },
-    # `zip` 8.6.0, pinned `^8.6.0` by candle-core 0.11.0. All four are in
-    # `extract()`, which neither candle (it reads `.npz`/`.pth` entries by name,
-    # writes `.npz`) nor this crate calls. The fix is zip 9, which candle-core
+    # `zip` 8.6.0, pinned `^8.6.0` by candle-core 0.11.0. None of the eight is
+    # reachable. Six are in code neither candle (it reads `.npz`/`.pth` entries
+    # by name with `ZipArchive`, writes `.npz` stored) nor this crate calls:
+    # `extract()` (0367/0368/0369/0429/0546) and `ZipStreamReader` (0548). Two
+    # are behind `zip` features that are not compiled (candle-core sets
+    # `default-features = false`): the AES reader (0545, `aes-crypto`) and the
+    # legacy decoders (0547, `legacy-zip`). The fix is zip 9, which candle-core
     # 0.11.1 (2026-10-31) takes, but 0.11.1 needs Rust 1.94 (AVX-512/AMX
     # intrinsics, a safe `__cpuid_count`; it declares no `rust-version`), above
     # this crate's 1.88. Drop these with the move to candle-core 0.11.1 (ROADMAP).
@@ -31,6 +35,10 @@ ignore = [
     { id = "RUSTSEC-2026-0368", reason = "zip extract() symlink escape; never called, transitive via candle-core 0.11.0; the upgrade needs Rust 1.94" },
     { id = "RUSTSEC-2026-0369", reason = "zip extract() permissions through symlinks; never called, transitive via candle-core 0.11.0; the upgrade needs Rust 1.94" },
     { id = "RUSTSEC-2026-0429", reason = "zip extract() aborts on a symlink entry with a huge declared size; never called, transitive via candle-core 0.11.0; the upgrade needs Rust 1.94" },
+    { id = "RUSTSEC-2026-0545", reason = "zip AES entries' HMAC unchecked on short data; aes-crypto feature not compiled, transitive via candle-core 0.11.0; the upgrade needs Rust 1.94" },
+    { id = "RUSTSEC-2026-0546", reason = "zip extract() chained/absolute symlink escape; never called, transitive via candle-core 0.11.0; the upgrade needs Rust 1.94" },
+    { id = "RUSTSEC-2026-0547", reason = "zip legacy Shrink/Reduce/Implode preallocation; legacy-zip feature not compiled, transitive via candle-core 0.11.0; the upgrade needs Rust 1.94" },
+    { id = "RUSTSEC-2026-0548", reason = "zip ZipStreamReader trusts local-header names; never used, transitive via candle-core 0.11.0; the upgrade needs Rust 1.94" },
 ]
 
 [licenses]
