@@ -12,7 +12,7 @@
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
-use candle_core::cuda_backend::cudarc::driver::sys::CUfunction_attribute;
+use candle_core::cuda_backend::cudarc::driver::sys::{CUdevice_attribute, CUfunction_attribute};
 use candle_core::cuda_backend::cudarc::driver::{
     CudaFunction, CudaSlice, CudaView, LaunchConfig, PushKernelArg,
 };
@@ -107,6 +107,21 @@ fn grid((b, h, s, _): Dims, rows: usize, smem: u32) -> Result<LaunchConfig> {
 static FUNCTIONS: OnceLock<Mutex<HashMap<(DeviceId, &'static str), CudaFunction>>> =
     OnceLock::new();
 
+/// Refuses a GPU whose opt-in shared memory per block, `allowed` bytes (the driver's
+/// `MAX_SHARED_MEMORY_PER_BLOCK_OPTIN`), is below the `needed` bytes of kernel `name`. Without
+/// it, raising the kernel's limit fails with a bare `CUDA_ERROR_INVALID_VALUE`: on compute
+/// capability 7.5 (Turing: 65,536 bytes), below both kernels' needs.
+fn check_smem(name: &str, needed: u32, allowed: i32) -> Result<()> {
+    if i64::from(needed) <= i64::from(allowed) {
+        Ok(())
+    } else {
+        Err(Error::Msg(format!(
+            "fused_attention: {name} needs {needed} bytes of shared memory per block, this GPU \
+             allows {allowed} (compute capability 8.0 or newer; 7.0 with a CUDA 12 toolkit; not 7.5)"
+        )))
+    }
+}
+
 /// The kernel `name` of our module on `dev`, allowed `smem` bytes of dynamic shared memory.
 // EXPLICIT: the lock is held across the first load on purpose, so two threads never load twice.
 #[allow(clippy::significant_drop_tightening)]
@@ -125,6 +140,12 @@ fn function(dev: &CudaDevice, name: &'static str, smem: u32) -> Result<CudaFunct
         .w()?;
     let func = module.load_function(name).w()?;
     if smem > 0 {
+        let allowed = dev
+            .cuda_stream()
+            .context()
+            .attribute(CUdevice_attribute::CU_DEVICE_ATTRIBUTE_MAX_SHARED_MEMORY_PER_BLOCK_OPTIN)
+            .w()?;
+        check_smem(name, smem, allowed)?;
         let bytes = i32::try_from(smem).map_err(|_| Error::Msg("fused_attention: smem".into()))?;
         func.set_attribute(
             CUfunction_attribute::CU_FUNC_ATTRIBUTE_MAX_DYNAMIC_SHARED_SIZE_BYTES,
@@ -290,4 +311,38 @@ pub fn view<'a>(
 pub fn tensor_of(slice: CudaSlice<f32>, dev: &CudaDevice, shape: &[usize]) -> Tensor {
     let storage = Storage::Cuda(CudaStorage::wrap_cuda_slice(slice, dev.clone()));
     Tensor::from_storage(storage, shape, BackpropOp::none(), false)
+}
+
+#[cfg(test)]
+mod tests {
+    //! The shared-memory gate, without the GPU it refuses.
+
+    use super::{BWD_SMEM, FWD_SMEM, check_smem};
+
+    /// Compute capability 7.5 (Turing) allows 65,536 bytes per block: both kernels are refused,
+    /// and the message names the bytes needed and allowed.
+    #[test]
+    fn turing_is_refused() {
+        for (name, needed) in [("fwd", FWD_SMEM), ("bwd", BWD_SMEM)] {
+            let msg = match check_smem(name, needed, 65_536) {
+                Ok(()) => String::new(),
+                Err(e) => e.to_string(),
+            };
+            assert!(
+                msg.contains(&format!("{name} needs {needed} bytes")),
+                "{msg}"
+            );
+            assert!(msg.contains("allows 65536"), "{msg}");
+        }
+    }
+
+    /// Volta (98,304 bytes per block) and the A100 (166,912) are accepted; so is an exact fit.
+    #[test]
+    fn enough_is_accepted() {
+        for allowed in [98_304, 166_912] {
+            assert!(check_smem("fwd", FWD_SMEM, allowed).is_ok());
+            assert!(check_smem("bwd", BWD_SMEM, allowed).is_ok());
+        }
+        assert!(check_smem("bwd", BWD_SMEM, 87_552).is_ok());
+    }
 }

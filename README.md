@@ -6,7 +6,7 @@
 [![MSRV](https://img.shields.io/badge/MSRV-1.94-blue.svg)](https://www.rust-lang.org)
 [![license](https://img.shields.io/crates/l/candle-fused-attn.svg)](https://github.com/mi-for-the-rust-of-us/candle-fused-attn#license)
 [![unsafe: deny](https://img.shields.io/badge/unsafe-deny_(CUDA_launches_only)-blue.svg)](https://github.com/rust-secure-code/safety-dance/)
-[![NVIDIA](https://img.shields.io/badge/NVIDIA-CUDA_sm__70%2B-76B900.svg?logo=nvidia&logoColor=white)](#limits)
+[![NVIDIA](https://img.shields.io/badge/NVIDIA-CUDA_sm__80%2B-76B900.svg?logo=nvidia&logoColor=white)](#limits)
 
 > **ἐξ ἐλαχίστου πλεῖστον** · *ex elakhístou pleîston* · from the least, the most<br>
 > **ἐξ ὀλίγων πολλά** · *ex olígōn pollá* · from few things, many
@@ -113,9 +113,11 @@ use it. Its code is [`examples/tutorial.rs`](examples/tutorial.rs), which CI run
 
 - fp32 only. On CUDA, `head_dim` must be 64 (the CPU path takes any).
 - No dropout, and no additive mask beyond `causal`.
-- The CUDA path needs compute capability **7.0 (Volta) or newer**; below 8.0 it uses ordinary
-  loads instead of `cp.async`. CUDA 13 toolkits no longer compile for Volta: on a V100, build
-  with CUDA 12. Tested on an RTX 5060 Ti, 3090, 4090 and 5090, and an A100.
+- The CUDA path needs compute capability **8.0 or newer**. **Not 7.5 (Turing: T4, RTX 20xx)**:
+  it allows 64 KB of shared memory per block, below the kernels' 68 and 85.5 KB, and the first
+  call says so. 7.0 (Volta) fits, with ordinary loads instead of `cp.async`, but CUDA 13 toolkits
+  no longer compile for it (on a V100, build with CUDA 12), and no card below 8.0 has run the
+  kernels yet. Tested on an RTX 5060 Ti, 3090, 4090 and 5090, and an A100.
 - Plain fp32 FMAs, no tensor cores: on an A100-class card PyTorch's fp32 SDPA is faster (above).
 
 ## Building and testing

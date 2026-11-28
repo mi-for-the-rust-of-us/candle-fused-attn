@@ -82,9 +82,9 @@ levers, the L2 question.
 | step | what | commit / devlog | state |
 |---|---|---|---|
 | 0 | this plan | — | done |
-| 1 | candle-core 0.11.1, MSRV 1.94, `zip` exceptions dropped | this step's commit | done — `ci-local.sh` 19/19 on 1.94 and stable (CUDA tests included); `cargo deny` clean of `zip`; `cudarc` still 0.19.10 |
-| 2 | B1: the hardware floor | — | in progress |
-| 3 | P1: nothing left to the JIT | — | — |
+| 1 | candle-core 0.11.1, MSRV 1.94, `zip` exceptions dropped | `617a1d2` | done — `ci-local.sh` 19/19 on 1.94 and stable (CUDA tests included); `cargo deny` clean of `zip`; `cudarc` still 0.19.10 |
+| 2 | B1: the hardware floor | this step's commit | done — `check_smem` before `set_attribute`, unit-tested at Turing's 65,536 bytes; floor 8.0 in README, crate docs, tutorial; `ci-local.sh` 19/19 |
+| 3 | P1: nothing left to the JIT | — | in progress |
 | 4 | B2: no panic on empty inputs | — | — |
 | 5 | quick fixes: P8, E1, E2, A4 | — | — |
 | 6 | P2: `__launch_bounds__(NT, 2)` on the forward | — | — |

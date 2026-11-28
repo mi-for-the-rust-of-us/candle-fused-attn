@@ -15,6 +15,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   eight RustSec advisories against `zip` 8.6.0 (none was reachable from this crate or from candle;
   `deny.toml` no longer ignores them). The `cudarc` under the launches is unchanged (0.19.10).
 
+### Fixed
+
+- **The hardware floor is compute capability 8.0, not 7.0.** Turing (7.5: T4, RTX 20xx) allows
+  65,536 bytes of shared memory per block, below the forward's 69,632 and the backward's 87,552,
+  so it never could run the kernels, though every document said 7.0+. The first call on such a
+  GPU now fails with an error naming the bytes needed and allowed, instead of a bare
+  `CUDA_ERROR_INVALID_VALUE`. Volta (7.0) still fits, with a CUDA 12 toolkit. Found by the
+  2026-10-07 audit (B1).
+
 ## [0.4.0] - 2026-10-05
 
 **Measured on five cards** (RTX 5060 Ti, 3090, 4090, 5090 and a first A100), 0.3.0 against 0.4.0

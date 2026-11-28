@@ -57,13 +57,15 @@
 //! its output is `O` alone. ([kaio-candle](https://github.com/dmriding/kaio/tree/main/kaio-candle), the prior art,
 //! instead re-runs the forward in `bwd`.)
 //!
-//! # Limits (v0.4)
+//! # Limits (v0.5)
 //!
 //! f32 only; on CUDA `head_dim` must be 64 (the CPU path takes any). No dropout, no additive
-//! mask beyond `causal`. The backward's dQ turn counters use `ld.acquire` / `st.release` at GPU
-//! scope, so the CUDA path needs compute capability 7.0 (Volta) or newer; below 8.0 the kernels
-//! use ordinary loads instead of `cp.async`. CUDA 13 toolkits no longer compile for Volta: build
-//! with CUDA 12 there.
+//! mask beyond `causal`. The CUDA path needs compute capability 8.0 or newer. The kernels need
+//! up to 87,552 bytes of shared memory per block, so 7.5 (Turing: T4, RTX 20xx, 65,536 bytes) is
+//! refused at the first call. 7.0 (Volta, 98,304 bytes) fits, and the backward's dQ turn counters
+//! (`ld.acquire` / `st.release` at GPU scope) need no more; below 8.0 the kernels use ordinary
+//! loads instead of `cp.async`. But CUDA 13 toolkits no longer compile for Volta (build with CUDA
+//! 12 there), and no card below 8.0 has run the kernels yet.
 //!
 //! The kernels are plain fp32 FMAs. On `GeForce` cards that is faster than `PyTorch`'s fp32 SDPA,
 //! whose 3xTF32 tensor-core path runs there at about the plain fp32 rate. On an A100, whose TF32

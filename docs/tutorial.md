@@ -19,8 +19,8 @@ kernels; elsewhere it runs a composed reference, so your tests run on a machine 
 let device = Device::cuda_if_available(0)?;
 ```
 
-The CUDA path needs `head_dim` 64, f32 tensors, and a GPU of compute capability 7.0 (Volta) or
-newer.
+The CUDA path needs `head_dim` 64, f32 tensors, and a GPU of compute capability 8.0 or newer
+(Volta, 7.0, with a CUDA 12 toolkit; not Turing, 7.5: too little shared memory per block).
 
 ## 2. The drop-in
 
@@ -199,6 +199,7 @@ README's numbers were measured. `bench/remote_box.sh` runs it on a rented machin
   integration (in development) takes the fused path only when no attention-internal hook is
   requested.
 - Dropout on the attention weights, or an additive mask other than causal.
-- A GPU older than Volta (compute capability 7.0).
+- A GPU below compute capability 8.0: Turing (7.5) has too little shared memory per block, and
+  Volta (7.0) needs a CUDA 12 toolkit.
 - An A100-class card, if speed is the point: there PyTorch's fp32 SDPA (3xTF32 on tensor cores)
   is about 1.7x faster than this crate's plain fp32 kernels (RESULTS.md).
