@@ -52,9 +52,10 @@ extern "C" __global__ void __launch_bounds__(NT) fattn_bwd_dot_f32_d64(
   const int i = row % S, h = (row / S) % H, b = row / (S * H);
   const float* op = o + (((int64_t)b * S + i) * H + h) * HD;
   const float* gp = d_o + b * do_sb + i * do_ss + h * do_sh;
-  float x = op[lane] * gp[lane] + op[lane + 32] * gp[lane + 32];
+  float x = fmaf(op[lane], gp[lane], __fmul_rn(op[lane + 32], gp[lane + 32]));
   // DETERMINISM: each lane its two products, then the xor butterfly 16, 8, 4, 2, 1: one fixed
-  // order, whatever the card or the schedule.
+  // order, whatever the card or the schedule. The products are spelled as nvcc already emitted
+  // them (an `fma.rn` over a product), so no contraction is left to the driver's JIT.
 #pragma unroll
   for (int off = 16; off > 0; off >>= 1) x += __shfl_xor_sync(0xffffffffu, x, off);
   if (lane == 0) dsum[row] = x;
@@ -306,7 +307,13 @@ extern "C" __global__ void __launch_bounds__(NT) fattn_bwd_f32_d64(
         for (int jj = 0; jj < 4; ++jj) {
           const int jl = kx + 16 * jj, j = k0 + jl;
           const bool live = i < S && j < S && !(causal && j > i);
-          Ps[il * LD + jl] = live ? expf(s[r][jj] * scale - li) : 0.0f;
+          // DETERMINISM: s * scale - li as ONE fma, pinned: written `s * scale - li`, the PTX
+          // keeps an unrounded mul and sub, which the driver's JIT may fuse or not, so the
+          // gradients' bits would follow the installed driver. fmaf is what ptxas does today.
+          // REFERENCE: softmax.h `scale_apply_exp2` (FlashAttention-2, as vendored in
+          // candle-flash-attn) -- leaves `x * scale - max_scaled` to the compiler; PyTorch pins
+          // its product with __fmul_rn (UNFUSE_FMA, pytorch#121558). Here the fused form is kept.
+          Ps[il * LD + jl] = live ? expf(fmaf(s[r][jj], scale, -li)) : 0.0f;
         }
       }
     }
@@ -545,7 +552,14 @@ extern "C" __global__ void __launch_bounds__(NT) fattn_fwd_f32_d64(
       float psum = 0.0f;
 #pragma unroll
       for (int jj = 0; jj < 4; ++jj) {
-        const float p = m_new == -INFINITY ? 0.0f : expf(s[r][jj] - m_new);
+        // DETERMINISM: the subtraction rounded on its own (__fsub_rn), so the JIT cannot fuse
+        // it with the `s * scale` above: the product and the difference each round once, as
+        // ptxas does today. Pinned here and not on the product: __fmul_rn there changes how
+        // nvcc lowers the masked select, and sm_80-89 then spill (checked with ptxas -v).
+        // REFERENCE: softmax.h `scale_apply_exp2` (FlashAttention-2, as vendored in
+        // candle-flash-attn) -- the same `x * scale - max` left to the compiler; PyTorch pins it
+        // (UNFUSE_FMA, pytorch#121558). Here the unfused form is kept, as today.
+        const float p = m_new == -INFINITY ? 0.0f : expf(__fsub_rn(s[r][jj], m_new));
         Ps[(r0 + r) * LD + tx + 16 * jj] = p;
         psum += p;
       }

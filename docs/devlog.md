@@ -28,6 +28,7 @@ per-release roadmaps ([`roadmap-v0.3.0.md`](roadmap-v0.3.0.md)); shipped history
 | [FA15](#fa15--the-backward-skips-its-dead-tail-work) | 2026-10-05 | does skipping the all-padding key groups, query rows and keys of the tail tiles speed the backward, bit for bit? | P1, P2, P4 **met**; P3 **missed** (+14.2 %, slower) — **rejected, reverted** |
 | [FA16](#fa16--the-dv-half-stops-waiting-for-ds) | 2026-10-05 | does letting the dV half start as soon as P is written (a 128-thread barrier for the dK half) give back FA14's barrier cost, bit for bit? | P1, P4 **met**; P2, P3 **missed** (+1.4 %, barrier stall up) — **rejected, reverted** |
 | [FA17](#fa17--fa14-on-three-rented-cards-rtx-5090-rtx-4090-and-a-first-a100) | 2026-10-05 | does FA14 hold off the 5060 Ti, and where does the crate stand on a datacenter card? | P1–P4 **met** (backward −5.7 / −5.6 / −0.5 %; SDPA 1.73× faster than ours on the A100); P5 not measurable on vast |
+| [FA18](#fa18--nothing-left-to-the-drivers-jit-v050-step-3) | 2026-11-28 | can every mul/add pair the driver could fuse be pinned without changing a bit or a cycle? | **met** on the 5060 Ti: bitwise identical to 0.4.0 (native and below-8.0), training call −0.1 % (not separated); sm_80–89 bits left to the rental round |
 
 ---
 
@@ -1106,3 +1107,69 @@ CUDA tests pass; backward kernel 1529.6 → 1443.1 µs (**−5.7 %**, no round o
 +0.0 %, training call −2.7 %; against SDPA, kernel time per training call **2.337 vs 3.522 ms**
 (SDPA 1.5× our time: on consumer Ampere TF32 tensor throughput ≈ plain fp32, SDPA's weakest
 card). Within P2's consumer-card range. Reports: `bench/results/2026-10-05-rtx3090-*-v0.4.md`.
+
+## FA18 — nothing left to the driver's JIT (v0.5.0, step 3)
+
+*Registration: the predictions and the decision were committed before any run, as step 3's done
+criterion of [`roadmap-v0.5.0.md`](roadmap-v0.5.0.md) (`3f451cd`, 2026-11-28): the tripwire
+passes, `bench/bitwise.py` reads identical against v0.4.0 natively and with
+`CANDLE_FUSED_ATTN_SYNC_LOADS`, and an `ab.py` A/B shows no change beyond the rounds' spread. This
+entry itself was written after the runs.*
+
+**Why.** The 2026-10-07 audit's P1: the crate ships PTX and the driver compiles it at load; a
+PTX `mul` / `add` / `sub` without a rounding modifier may be fused into an FMA by that compiler or
+not. Compiled with `ptxas --fmad=true` and `--fmad=false`, the backward differed by 16 FFMA
+(`s * scale - li` at `fused_attn.cu:309`, which feeds every gradient), so a driver update could
+change every gradient bit of an unchanged build.
+
+**What the PTX said** (nvcc 13.1, `build.rs`'s flags, reproduced byte for byte):
+
+- `:309` (backward): `mul.f32` then `sub.f32`, both unrounded. Today's ptxas fuses them: pinned as
+  `fmaf(s, scale, -li)`.
+- `:55` (D): nvcc had already emitted `fma.rn(op[l], gp[l], op[l+32] * gp[l+32])`, nothing left
+  to fuse; spelled out as such (`fmaf` over `__fmul_rn`) so the source says what runs.
+- the forward's `s * scale` (`:538`) then `s - m_new` (`:548`): legal to fuse, not fused today.
+  First pinned with `__fmul_rn` on the product: same arithmetic, but on sm_80/86/89 nvcc then
+  lowered the masked select differently and **the forward spilled** (3 `STL`, 2 `LDL`, none
+  before). Pinned instead with `__fsub_rn` on the difference: no spill, and the forward's SASS is
+  identical to today's on all four targets.
+
+**Codegen, CPU only** (sm_80, 86, 89, 120a; `--fmad=true` against today's):
+
+| | sm_80 | sm_86 | sm_89 | sm_120a |
+|---|---|---|---|---|
+| SASS independent of `--fmad` (native and below-8.0) | yes | yes | yes | yes |
+| forward / D / backward SASS identical to today's | yes / renaming / integer code | yes / renaming / integer code | yes / renaming / integer code | yes / yes / yes |
+| FFMA, FMUL, FADD, `MUFU.EX2` counts | today's | today's | today's | today's |
+| registers (forward, backward, D), spills | 80, 128, 20, none | 122, 128, 20, none | 122, 128, 20, none | 114, 128, 24, none |
+
+"renaming": D's two products in the same roles, other registers. "integer code": the backward's
+address arithmetic rearranged, its floating-point instructions unchanged in count. Only a GPU of
+those architectures can prove their bits: the rental round's bitwise gate (step 7).
+
+**The tripwire.** `scripts/check-fmad.sh` (35 s, the toolkit only, run by `ci-local.sh`) requires
+identical SASS from `--fmad=true` and `--fmad=false` on the four targets, natively and with
+`FATTN_SYNC_LOADS`. It fails on v0.4.0's kernel and passes on this one.
+
+### FA18 — RESULT (2026-11-28, 11:34–12:00 CET): met on the RTX 5060 Ti
+
+| | measured | |
+|---|---|---|
+| bitwise, v0.4.0 against step 3 (`box.sh`, 6 shapes, both entry points) | identical | met |
+| bitwise, the same with `CANDLE_FUSED_ATTN_SYNC_LOADS` (both builds without `cp.async`, checked) | identical | met |
+| CUDA tests (parity, bitwise reruns) | pass | met |
+| A/B, step 2 (`032cee2`) against step 3, 6 rounds: training call | 5.225 → 5.220 ms, −0.1 % (not separated) | met |
+| — backward / D / forward kernels in the training call | +0.3 % / −0.0 % / −0.4 % | |
+| — no-grad forward | 0.780 → 0.801 ms, +2.6 % (not separated: both ranges span 0.780–0.80x) | |
+
+Reports: `bench/results/2026-11-28-rtx5060ti-ab-step2-vs-p1.md` (P1 alone) and
+`2026-11-28-rtx5060ti-ab-v0.4.0-vs-p1.md` (v0.4.0 against step 3, which also contains the move to
+candle-core 0.11.1).
+
+**Observed, not registered: candle-core 0.11.1 moves the training call.** v0.4.0 against step 3
+reads +1.7 % on the training call (A faster ×1.02), and the step 2 A/B shows none of it comes
+from P1: it is candle's own kernels, `badd` +8.8 %, `bmul` +6.6 %, `fast_sum` −28 %, and our D
+kernel +10 % with an unchanged SASS (117.3 µs under candle 0.11.0, 128.9 under 0.11.1 at step 2:
+the kernels around it changed). Those are the gradient accumulation the audit's P6 counts in the
+published "forward + backward". The rental round re-measures the README's figures on candle
+0.11.1 (step 7).

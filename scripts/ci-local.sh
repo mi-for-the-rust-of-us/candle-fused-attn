@@ -6,7 +6,8 @@
 # Runs, verbatim, every command of .github/workflows/ci.yml (on the MSRV, 1.94, and on stable, as
 # its matrix does) and of publish.yml's `verify` job, then what GitHub's runners cannot run:
 #   * clippy and the tests with `--features cuda`, on both toolchains (needs the CUDA toolkit and a
-#     GPU; the GPU part is the parity and determinism tests, under a minute; `--no-cuda` skips it);
+#     GPU; the GPU part is the parity and determinism tests, under a minute; `--no-cuda` skips it),
+#     and scripts/check-fmad.sh, the JIT tripwire (the toolkit only);
 #   * `cargo publish --dry-run` (everything but the upload; skipped while Cargo.toml says
 #     `publish = false`, which cargo refuses even for a dry run).
 # Every step runs, failed or not, and a summary lists them; the exit code is 1 if any failed. Each
@@ -174,6 +175,8 @@ if [ "$cuda" -eq 1 ]; then
     step "clippy, CUDA path [$tc]" "$tc" 'cargo clippy --locked --all-targets --features cuda -- -D warnings'
     step "tests, CUDA path (GPU) [$tc]" "$tc" 'cargo test --locked --features cuda'
   done
+  # No GPU needed, only the toolkit: no mul/add pair left to the driver's JIT (audit P1).
+  step "JIT tripwire (ptxas --fmad)" stable 'bash scripts/check-fmad.sh'
 else
   skip "clippy + tests, CUDA path" "--no-cuda"
 fi

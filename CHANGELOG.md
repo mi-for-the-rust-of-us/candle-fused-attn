@@ -23,6 +23,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   GPU now fails with an error naming the bytes needed and allowed, instead of a bare
   `CUDA_ERROR_INVALID_VALUE`. Volta (7.0) still fits, with a CUDA 12 toolkit. Found by the
   2026-10-07 audit (B1).
+- **The backward's bits no longer depend on the installed driver.** The crate ships PTX, and the
+  driver compiles it at load: an unrounded multiply followed by an add may be fused into one FMA
+  by that compiler, or not. The backward had 16 such pairs per thread and tile (the forward and D
+  kernels had pairs the compiler was free to fuse later), so a driver update could change every
+  gradient bit of an unchanged build. Each is now written as the form today's compiler produces
+  (`fmaf`, `__fsub_rn`): outputs are bitwise identical to 0.4.0 on an RTX 5060 Ti, natively and in
+  the below-8.0 variant, and the speed is unchanged (training call −0.1 %, not separated; reports
+  `bench/results/2026-11-28-rtx5060ti-ab-*`). New `scripts/check-fmad.sh` (run by
+  `scripts/ci-local.sh`) fails if any such pair comes back. The determinism scope is now stated:
+  bit-identical reruns on one machine (build, driver, card), not across GPU architectures. Found by
+  the 2026-10-07 audit (P1).
 
 ## [0.4.0] - 2026-10-05
 

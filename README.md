@@ -49,6 +49,9 @@ backward, single-head).
 - **A deterministic backward in one pass**: each key block computes dK, dV and a dQ partial, and
   the key blocks add their dQ partials **in key-block order** (a turn counter per query tile).
   Reruns are bit-identical; PyTorch's fp32 backward adds the same partials in arrival order.
+  Scope: tested on one machine (build, driver, card). The shipped PTX leaves no multiply-add
+  pairing to the driver's compiler (`scripts/check-fmad.sh`), so a driver update has no such
+  choice to make; across architectures the bits may differ (`expf` uses the GPU's `ex2.approx`).
 - **No copies, no glue on the qkv path**: q, k, v are read through their strides, O is written in
   the merge-heads layout, and the backward writes one gradient shaped like the projection. On an
   RTX 5060 Ti that path costs 3.98 ms per forward + backward, against 11.25 ms for the same
