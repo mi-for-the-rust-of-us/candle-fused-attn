@@ -95,7 +95,7 @@ needs.
 Not re-run in the simulation: the build, clippy, the tests and the bitwise backward check on 0.11.1.
 The ROADMAP records them as passing on stable on 2026-11-06 (and 1.88–1.93 as not building). The
 README figures still need re-measuring, because 0.11.1 also moves `cudarc` 0.17 → 0.19 under the
-launches.
+launches. *(Wrong: see [Correction, 2026-11-28](#correction-2026-11-28).)*
 
 ## 5. Stopgap until 0.5.0: four more ignores
 
@@ -147,3 +147,14 @@ cargo update -p candle-core --precise 0.11.1
 cargo deny check                                                   # ignores kept: ok + 4 not-detected
 cargo deny check                                                   # zip ignores deleted: ok
 ```
+
+## Correction, 2026-11-28
+
+§ 4 says candle-core 0.11.1 "moves `cudarc` 0.17 → 0.19 under the launches". It does not. In this
+repository's `Cargo.lock`, candle-core 0.11.0 already depends on `cudarc` 0.19.10, and candle-core
+0.11.1's manifest asks for 0.19.10 too: the `cudarc` our launches go through does not change. The
+`cudarc v0.17.8` the simulation saw removed is `ug-cuda`'s, reached through `candle-ug` (candle's
+kernel code generator), not the launch path. Re-measuring the README figures at 0.5.0 still stands,
+for a different reason: a candle release can move the host-side cost around the launches (the
+2026-10-07 audit's P6 measures part of it). The ROADMAP's 0.5.0 item was corrected in the same
+commit.

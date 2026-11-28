@@ -77,7 +77,8 @@ computes dK, dV and a dQ partial in one pass, the dQ partials added in key-block
   "0.11.1"` and `rust-version = "1.94"` in `Cargo.toml` (and its MSRV comment), the toolchain in
   `ci.yml`, `publish.yml`, `scripts/ci-local.sh` and CLAUDE.md, all eight `zip` ignores out
   of `deny.toml` (a stale ignore only warns, `advisory-not-detected`), CHANGELOG *Changed*; and
-  re-measure the README's figures, since 0.11.1 also moves `cudarc` 0.17 → 0.19 under our launches.
+  re-measure the README's figures: our launches keep candle-core's `cudarc` 0.19.10 (0.11.0 and
+  0.11.1 alike), but a candle release can still move the host-side cost around them.
 
 ## Later (speculative)
 
