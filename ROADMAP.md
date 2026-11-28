@@ -40,6 +40,49 @@ computes dK, dV and a dQ partial in one pass, the dQ partials added in key-block
 
 ---
 
+## Next: 0.5.0 (scope chosen 2026-11-28)
+
+A dependency release that also closes the 2026-10-07 audit's High findings: candle-core 0.11.1
+and MSRV 1.94 (which clears the eight `zip` advisories), the hardware floor stated right (B1), the
+backward's bits independent of the driver's JIT (P1), no panic on empty inputs (B2), the audit's
+quick fixes, `__launch_bounds__` on the A100's forward if it pays (P2), then a rental round on four
+cards and the canvas training step. Plan, done criteria and status:
+[`docs/roadmap-v0.5.0.md`](docs/roadmap-v0.5.0.md).
+
+## Right after 0.5.0 (chosen 2026-11-28)
+
+- **File-level lint allowances in `tests/` and `examples/` as `#![expect(...)]`**, so an
+  allowance nobody triggers any more fails the build by itself instead of waiting for an audit
+  (the 2026-10-07 audit's A4 suggestion; stable since 1.81, inside the MSRV). It changes
+  CONVENTIONS § *Test-module lint allowances*, which today asks for `allow` checked by a
+  temporary `expect`; first commit after the 0.5.0 tag, so 0.6.0 ships with it. Check every file
+  on 1.94 and stable, with and without `--features cuda` (some lints fire on one only).
+
+- **A static contraction check, then the last pair pinned.** `scripts/check-fmad.sh` compares
+  `ptxas --fmad=true` with `--fmad=false`, so it sees only the pairs today's ptxas fuses. Add a
+  PTX check: no unrounded `mul.f32` whose result feeds an unrounded `add` / `sub`. It will flag
+  the one left today (found by the pre-0.5.0 review): `expf`'s final multiply by a power of two,
+  then `psum += p` in the forward, harmless (the product is exact unless `p` is subnormal); pin
+  it (`__fadd_rn`), check the SASS and the bits are unchanged, and the README can then say "no
+  pair left" without qualification.
+
+- **candle 0.11.1's elementwise regression, reported upstream.** In 0.11.0 → 0.11.1, inside our
+  training call, `badd` / `bmul` went +19 / +25 % on an RTX 3090, +5 / +14 % on a 4090, +8 / +7 %
+  on a 5060 Ti (devlog FA19; `fast_sum` −28 to −38 % everywhere, the 5090 and A100 net faster). A
+  minimal reproduction (the two ops alone at our shapes, 0.11.0 against 0.11.1, alternated, nsys
+  kernel time), the candle commit that moved them if it can be found, then an issue on
+  huggingface/candle. Our D kernel's +10 % after candle 0.11.1's kernels (code unchanged, FA19)
+  goes in the same note if the reproduction explains it.
+
+- **The D kernel's control on a 4090 or an A100.** FA19 separated it on the 5060 Ti only (candle
+  alone). On the next rental: v0.4.0's kernels built against candle 0.11.1, alternated with 0.5.0,
+  so that only our code differs.
+
+- **A network check in `bench/remote_box.sh send`**, before anything is built: a padded request
+  to crates.io (a 3 kB header), failing fast on a path-MTU black hole (FA19's first 5090: cargo's
+  TLS handshake never completed, two runs lost); and the box's direct address as the documented
+  fallback when vast's ssh proxy refuses the key (FA19's 4090).
+
 ## Next: candidates (not yet chosen)
 
 - **The A100 (and datacenter cards), in two steps.** First, *why* it is slower: a profile with
@@ -58,27 +101,6 @@ computes dK, dV and a dQ partial in one pass, the dQ partials added in key-block
   capacity; a profiler-free test (flush L2 between calls) would confirm it.
 - **The training step's other costs.** The canvas step gains +1.8 % for −13 % on the attention
   call: the step is partly host-bound — candle and candle-mi territory, not this crate's.
-
-- **At the next release: re-measure the training step.** The README's training-step line (and
-  `RESULTS.md`'s table) still reads 0.90× from 0.3.0 on an RTX 5090: 0.4.0's effect on the canvas
-  step (~0.3–0.5 %, estimated from FA14's −2.4 % on the attention call) is below what one trainer
-  A/B resolves, so it was not measured. The next release's rental re-runs the canvas trainer
-  against its PyTorch reference (askesis `torch_vs_candle.sh`, as FA12 did) and updates both.
-- **0.5.0: move to candle-core 0.11.1, MSRV 1.88 → 1.94, drop the eight `zip` exceptions.**
-  RUSTSEC-2026-0367/0368/0369 (2026-10-19), 0429 (2026-11-02) and 0545/0546/0547/0548 (published
-  between the 2026-11-16 and 2026-11-23 scheduled runs) are in `zip` 8.6.0: `extract()` and
-  `ZipStreamReader`, which neither candle nor this crate calls, and the AES reader and legacy
-  decoders, behind features that are not compiled
-  ([note](docs/audits/2026-11-28-zip-advisories.md)). candle-core 0.11.1 (2026-10-31) takes
-  `zip` 9, but needs Rust 1.94 on x86_64 (AVX-512/AMX intrinsics, a safe `__cpuid_count`) without
-  declaring a `rust-version`, so a fresh resolve of 0.4.0 on Rust < 1.94 already fails inside
-  candle. Checked 2026-11-06 with 0.11.1 in the lockfile: clippy and the CPU and CUDA tests pass on
-  stable, the bitwise backward test included; 1.88–1.93 do not build. The move: `candle-core =
-  "0.11.1"` and `rust-version = "1.94"` in `Cargo.toml` (and its MSRV comment), the toolchain in
-  `ci.yml`, `publish.yml`, `scripts/ci-local.sh` and CLAUDE.md, all eight `zip` ignores out
-  of `deny.toml` (a stale ignore only warns, `advisory-not-detected`), CHANGELOG *Changed*; and
-  re-measure the README's figures: our launches keep candle-core's `cudarc` 0.19.10 (0.11.0 and
-  0.11.1 alike), but a candle release can still move the host-side cost around them.
 
 ## Later (speculative)
 

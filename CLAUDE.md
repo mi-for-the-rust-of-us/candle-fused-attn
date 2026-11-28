@@ -28,10 +28,10 @@ Before every commit, run and fix any issues from:
 5. Update `CHANGELOG.md`: a bullet under `## [Unreleased]` for any user-visible change, in the
    [Keep a Changelog](https://keepachangelog.com/) categories (Added, Changed, Fixed, Removed)
 
-`scripts/ci-local.sh` runs all of this, on both toolchains (MSRV 1.88 and stable), plus everything
+`scripts/ci-local.sh` runs all of this, on both toolchains (MSRV 1.94 and stable), plus everything
 the CI and the release's `verify` job run — see [Releasing](#releasing). The MSRV run is not
-optional: clippy 1.88 and stable do not lint identically (on 2026-10-03, 1.88 alone flagged
-`float_cmp` in the tests and `similar_names` in an example).
+optional: the MSRV's clippy and stable's do not lint identically (on 2026-10-03, 1.88, then the
+MSRV, alone flagged `float_cmp` in the tests and `similar_names` in an example).
 
 ## Kernel Changes and Claims
 
@@ -45,6 +45,12 @@ optional: clippy 1.88 and stable do not lint identically (on 2026-10-03, 1.88 al
   overwrite (`--force-overwrite=true`).
 - **A determinism claim needs the bitwise test**, `tests/parity.rs::cuda_backward_is_deterministic`
   (`to_bits()` equality), never a tolerance.
+- **No contraction left to the driver.** A kernel change keeps `scripts/check-fmad.sh` green
+  (`ci-local.sh` runs it): an unrounded `a * b + c` in the PTX is fused or not by the driver's
+  JIT, so the bits would follow the installed driver. Pin it with `fmaf`, `__fmul_rn` or
+  `__fsub_rn`, choosing the form today's ptxas produces, and check the SASS and `ptxas -v` on
+  sm_80/86/89/120a before and after: on 2026-11-28 a `__fmul_rn` in the forward kept the
+  arithmetic but made sm_80-89 spill, where `__fsub_rn` on the other operand did not.
 
 ## Releasing
 
@@ -55,7 +61,7 @@ caught a script committed without its executable bit, which would have failed th
 
 1. **Verify green first, before touching any version string**: `scripts/ci-local.sh` (see
    [Shell Environment](#shell-environment) for how to start it). It runs every command of `ci.yml`
-   and of `publish.yml`'s `verify` job, verbatim, on 1.88 and stable, plus clippy and the tests with
+   and of `publish.yml`'s `verify` job, verbatim, on 1.94 and stable, plus clippy and the tests with
    `--features cuda` (local GPU). It refuses to run if a workflow has a command it does not have,
    or if a `scripts/*.sh` is not executable in git. If a kernel changed since the last release,
    also refresh the reports the README cites (`bench/compare.py`, see above).

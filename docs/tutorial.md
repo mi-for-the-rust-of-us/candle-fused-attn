@@ -19,8 +19,8 @@ kernels; elsewhere it runs a composed reference, so your tests run on a machine 
 let device = Device::cuda_if_available(0)?;
 ```
 
-The CUDA path needs `head_dim` 64, f32 tensors, and a GPU of compute capability 7.0 (Volta) or
-newer.
+The CUDA path needs `head_dim` 64, f32 tensors, and a GPU of compute capability 8.0 or newer
+(Volta, 7.0, with a CUDA 12 toolkit; not Turing, 7.5: too little shared memory per block).
 
 ## 2. The drop-in
 
@@ -130,7 +130,9 @@ the measured band is a real difference, worth investigating before training on i
 ## 4. Check determinism
 
 The CUDA backward is bit-reproducible: the key blocks add their dQ contributions in a fixed order,
-with no atomics. Check it the only way that counts, bit for bit:
+with no atomics, and every multiply-add pairing today's compiler would fuse is fixed in the source
+rather than left to the driver's. The guarantee is per machine (build, driver, card): another GPU
+architecture may round `expf` differently. Check it the only way that counts, bit for bit:
 
 ```rust
 let again = qkv_gradient(&qkv_var, &weights, heads, true)?;
@@ -188,7 +190,7 @@ discard the first run of a freshly built binary (the driver compiles its kernels
 with PyTorch only on the same machine, in the same session.
 
 `bench/box.sh <label>` runs the whole measurement of one card — a released version (`BASE`,
-default 0.3.0) against your checkout, bit for bit and in time, and against PyTorch — as the
+default 0.4.0) against your checkout, bit for bit and in time, and against PyTorch — as the
 README's numbers were measured. `bench/remote_box.sh` runs it on a rented machine from yours.
 
 ## 7. When not to use it
@@ -199,6 +201,7 @@ README's numbers were measured. `bench/remote_box.sh` runs it on a rented machin
   integration (in development) takes the fused path only when no attention-internal hook is
   requested.
 - Dropout on the attention weights, or an additive mask other than causal.
-- A GPU older than Volta (compute capability 7.0).
+- A GPU below compute capability 8.0: Turing (7.5) has too little shared memory per block, and
+  Volta (7.0) needs a CUDA 12 toolkit.
 - An A100-class card, if speed is the point: there PyTorch's fp32 SDPA (3xTF32 on tensor cores)
   is about 1.7x faster than this crate's plain fp32 kernels (RESULTS.md).

@@ -7,6 +7,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **MSRV 1.88 → 1.94, and candle-core 0.11.1** (`candle-core = "0.11.1"`). candle-core 0.11.1
+  needs Rust 1.94 on x86_64 without declaring a `rust-version`, so a fresh resolve of 0.4.0 below
+  1.94 already failed inside candle: the MSRV now says so. It also takes `zip` 9, which clears the
+  eight RustSec advisories against `zip` 8.6.0 (none was reachable from this crate or from candle;
+  `deny.toml` no longer ignores them). The `cudarc` under the launches is unchanged (0.19.10).
+  candle 0.11.1's own kernels move a whole training call by card, while this crate's do not
+  (alternated against 0.4.0, 2026-11-28): −1.5 % on an A100, −1.4 % on an RTX 5090, +1.2 % on a
+  4090, +1.7 % on a 5060 Ti, +3.9 % on a 3090 (its elementwise `badd`/`bmul` slower there; reports
+  `bench/results/2026-11-28-*-ab-v0.4.0-vs-v0.5.md`, devlog FA19).
+- **The A100's forward is compiled for two blocks per SM** (`__launch_bounds__(NT, 2)`, on sm_80
+  only): ptxas gives it 128 registers instead of 80, and the forward kernel is 1.3 % faster on an
+  A100-SXM4-40GB, outputs bitwise identical (6 alternated rounds, not overlapping;
+  `bench/results/2026-11-28-a100-ab-caac4a4-vs-v0.5.md`). Every other target's code is unchanged.
+
+### Fixed
+
+- **The hardware floor is compute capability 8.0, not 7.0.** Turing (7.5: T4, RTX 20xx) allows
+  65,536 bytes of shared memory per block, below the forward's 69,632 and the backward's 87,552,
+  so it never could run the kernels, though every document said 7.0+. The first call on such a
+  GPU now fails with an error naming the bytes needed and allowed, instead of a bare
+  `CUDA_ERROR_INVALID_VALUE`. Volta (7.0) still fits, with a CUDA 12 toolkit. Found by the
+  2026-10-07 audit (B1).
+- **The backward's bits no longer depend on the installed driver.** The crate ships PTX, and the
+  driver compiles it at load: an unrounded multiply followed by an add may be fused into one FMA
+  by that compiler, or not. The backward had 16 such pairs per thread and tile, which today's
+  compiler fuses, so a driver update could change every gradient bit of an unchanged build; the
+  forward had one more it was free to fuse later. Each is now written as the form today's
+  compiler produces (`fmaf`, `__fsub_rn`; the D kernel is spelled as nvcc already emitted it).
+  On an RTX 5060 Ti (2026-11-28): outputs bitwise identical to 0.4.0, natively and in the
+  below-8.0 variant (`bench/results/2026-11-28-rtx5060ti-bitwise-p1.md`), and the speed unchanged
+  (training call −0.1 %, not separated; `ab.py`, 6 alternated rounds,
+  `bench/results/2026-11-28-rtx5060ti-ab-step2-vs-p1.md`); bitwise identical to 0.4.0 too on an
+  RTX 3090, 4090, 5090 and an A100 (`bench/results/2026-11-28-*-bitwise-v0.5.md`, the backward
+  kernel within ±0.5 % on each). New `scripts/check-fmad.sh` (run by
+  `scripts/ci-local.sh`) fails if a pair today's compiler fuses comes back. The determinism scope
+  is now stated: bit-identical reruns on one machine (build, driver, card), not across GPU
+  architectures. Found by the 2026-10-07 audit (P1).
+- **Empty inputs no longer fail.** With batch or sequence 0, `fused_attention_qkv` panicked inside
+  `cudarc` on CUDA and `fused_attention` returned `CUDA_ERROR_INVALID_VALUE`; on the CPU both
+  returned candle's `empty tensor for reduce` error. Both devices now give an empty output and an
+  empty gradient, as candle's own ops do, without launching a kernel (on CUDA, after the usual
+  `head_dim` check); and the launchers no longer call `cudarc`'s panicking `slice` anywhere.
+  Found by the 2026-10-07 audit (B2).
+
 ## [0.4.0] - 2026-10-05
 
 **Measured on five cards** (RTX 5060 Ti, 3090, 4090, 5090 and a first A100), 0.3.0 against 0.4.0

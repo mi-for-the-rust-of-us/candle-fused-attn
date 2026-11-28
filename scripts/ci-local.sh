@@ -3,10 +3,13 @@
 #
 # Usage: scripts/ci-local.sh [--no-cuda]
 #
-# Runs, verbatim, every command of .github/workflows/ci.yml (on the MSRV, 1.88, and on stable, as
+# Runs, verbatim, every command of .github/workflows/ci.yml (on the MSRV, 1.94, and on stable, as
 # its matrix does) and of publish.yml's `verify` job, then what GitHub's runners cannot run:
 #   * clippy and the tests with `--features cuda`, on both toolchains (needs the CUDA toolkit and a
-#     GPU; the GPU part is the parity and determinism tests, under a minute; `--no-cuda` skips it);
+#     GPU; the GPU part is the parity and determinism tests, under a minute; `--no-cuda` skips it),
+#     rustdoc with `--features cuda`, and scripts/check-fmad.sh, the JIT tripwire (the toolkit
+#     only);
+#   * the doctests of bench/*.py (CONVENTIONS § Python);
 #   * `cargo publish --dry-run` (everything but the upload; skipped while Cargo.toml says
 #     `publish = false`, which cargo refuses even for a dry run).
 # Every step runs, failed or not, and a summary lists them; the exit code is 1 if any failed. Each
@@ -138,8 +141,8 @@ skip() {
   printf '[--] %-52s SKIP (%s)\n' "$1" "$2"
 }
 
-# ci.yml, job `check`, matrix MSRV (1.88) and stable.
-for tc in 1.88 stable; do
+# ci.yml, job `check`, matrix MSRV (1.94) and stable.
+for tc in 1.94 stable; do
   step "fmt [$tc]" "$tc" 'cargo fmt --check'
   step "clippy, CPU path [$tc]" "$tc" 'cargo clippy --locked --all-targets -- -D warnings'
   step "tests, CPU path [$tc]" "$tc" 'cargo test --locked'
@@ -153,6 +156,9 @@ done
 step "rustdoc, private items" stable \
   'RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps --document-private-items'
 step "cargo-deny" stable 'cargo deny check'
+# Not in a workflow, as CONVENTIONS § Python asks: the doctests of the measurement scripts
+# (stdlib imports only at module level, so no torch needed).
+step "Python doctests, bench/" stable 'python3 -m doctest bench/compare.py bench/bitwise.py bench/ab.py'
 
 # publish.yml, job `verify` (stable): its fmt / clippy / tests / tutorial / rustdoc steps are the
 # ones above; these two are its own.
@@ -170,12 +176,17 @@ step "package" stable "cargo package --locked $allow_dirty"
 
 # What GitHub's runners cannot run.
 if [ "$cuda" -eq 1 ]; then
-  for tc in 1.88 stable; do
+  for tc in 1.94 stable; do
     step "clippy, CUDA path [$tc]" "$tc" 'cargo clippy --locked --all-targets --features cuda -- -D warnings'
     step "tests, CUDA path (GPU) [$tc]" "$tc" 'cargo test --locked --features cuda'
   done
+  # The docs of the cuda module, which CI's rustdoc (CPU) never builds (CLAUDE.md pre-commit 4).
+  step "rustdoc, private items, CUDA path" stable \
+    'RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps --document-private-items --features cuda'
+  # No GPU needed, only the toolkit: no mul/add pair left to the driver's JIT (audit P1).
+  step "JIT tripwire (ptxas --fmad)" stable 'bash scripts/check-fmad.sh'
 else
-  skip "clippy + tests, CUDA path" "--no-cuda"
+  skip "clippy + tests + rustdoc, CUDA path" "--no-cuda"
 fi
 if grep -q '^publish = false' Cargo.toml; then
   skip "publish dry run" "Cargo.toml says publish = false"

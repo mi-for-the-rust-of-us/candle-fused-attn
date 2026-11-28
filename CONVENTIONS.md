@@ -345,7 +345,8 @@ Adding a use requires updating this table.
 not break the MSRV build: `#![deny(warnings)]` implies `deny(unknown_lints)`, and the MSRV
 toolchain's clippy may not know lint names added later. Nothing to do when adding a new
 `#[allow]`; if the MSRV is bumped, the guard stays as long as the MSRV trails the development
-toolchain. The MSRV is 1.88, the organisation's leaf-library MSRV (anamnesis, hypomnesis).
+toolchain. The MSRV is 1.94, above the organisation's leaf-library MSRV (1.88: anamnesis,
+hypomnesis), because candle-core 0.11.1 does not build below it.
 
 ### Test-Module Lint Allowances
 
@@ -473,6 +474,15 @@ When a kernel claims to reproduce another computation bit for bit (a fused kerne
 composition), the arithmetic that must not be contracted uses explicitly rounded intrinsics
 (`__fmul_rn`, `__fadd_rn`), and a test compares the two **bitwise** (see
 [bit-identity claims](#bit-identity-claims)).
+
+The same holds for determinism itself, because the crate ships PTX: the driver compiles it at load,
+and a PTX `mul` / `add` / `sub` without a rounding modifier may be fused into an FMA by that
+compiler or not. So **no pair that today's ptxas would fuse is left in the kernels**: each is
+written as the form ptxas produces, fused (`fmaf`) or rounded on its own (`__fmul_rn`, `__fsub_rn`),
+with a `// DETERMINISM:` comment. The check cannot see a pair ptxas declines to fuse (one is left
+today, harmless: `expf`'s final multiply by a power of two, then `psum += p` in the forward; a
+static check is planned, ROADMAP). `scripts/check-fmad.sh` requires the SASS of `ptxas --fmad=true`
+and `--fmad=false` to be identical on every target (2026-10-07 audit, P1).
 
 ---
 

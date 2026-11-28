@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
+#![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 // EXPLICIT: a benchmark — a panic costs nothing but a re-run.
 #![allow(
     clippy::many_single_char_names,

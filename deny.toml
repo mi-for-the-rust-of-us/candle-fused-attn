@@ -21,30 +21,11 @@ ignore = [
     # `paste` is archived upstream; it reaches us only as a build-time macro
     # dependency of candle's `gemm`, with no replacement until candle moves.
     { id = "RUSTSEC-2024-0436", reason = "unmaintained, transitive via candle-core -> gemm; no upgrade available" },
-    # `zip` 8.6.0, pinned `^8.6.0` by candle-core 0.11.0. None of the eight is
-    # reachable. Six are in code neither candle (it reads `.npz`/`.pth` entries
-    # by name with `ZipArchive`, writes `.npz` stored) nor this crate calls:
-    # `extract()` (0367/0368/0369/0429/0546) and `ZipStreamReader` (0548). Two
-    # are behind `zip` features that are not compiled (candle-core sets
-    # `default-features = false`): the AES reader (0545, `aes-crypto`) and the
-    # legacy decoders (0547, `legacy-zip`). The fix is zip 9, which candle-core
-    # 0.11.1 (2026-10-31) takes, but 0.11.1 needs Rust 1.94 (AVX-512/AMX
-    # intrinsics, a safe `__cpuid_count`; it declares no `rust-version`), above
-    # this crate's 1.88. Drop these with the move to candle-core 0.11.1 (ROADMAP).
-    { id = "RUSTSEC-2026-0367", reason = "zip extract() keeps SUID/SGID bits; never called, transitive via candle-core 0.11.0; the upgrade needs Rust 1.94" },
-    { id = "RUSTSEC-2026-0368", reason = "zip extract() symlink escape; never called, transitive via candle-core 0.11.0; the upgrade needs Rust 1.94" },
-    { id = "RUSTSEC-2026-0369", reason = "zip extract() permissions through symlinks; never called, transitive via candle-core 0.11.0; the upgrade needs Rust 1.94" },
-    { id = "RUSTSEC-2026-0429", reason = "zip extract() aborts on a symlink entry with a huge declared size; never called, transitive via candle-core 0.11.0; the upgrade needs Rust 1.94" },
-    { id = "RUSTSEC-2026-0545", reason = "zip AES entries' HMAC unchecked on short data; aes-crypto feature not compiled, transitive via candle-core 0.11.0; the upgrade needs Rust 1.94" },
-    { id = "RUSTSEC-2026-0546", reason = "zip extract() chained/absolute symlink escape; never called, transitive via candle-core 0.11.0; the upgrade needs Rust 1.94" },
-    { id = "RUSTSEC-2026-0547", reason = "zip legacy Shrink/Reduce/Implode preallocation; legacy-zip feature not compiled, transitive via candle-core 0.11.0; the upgrade needs Rust 1.94" },
-    { id = "RUSTSEC-2026-0548", reason = "zip ZipStreamReader trusts local-header names; never used, transitive via candle-core 0.11.0; the upgrade needs Rust 1.94" },
 ]
 
 [licenses]
 # Permissive licences only, matching the crate's own MIT OR Apache-2.0.
 allow = [
-    "0BSD",
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",
     "BSD-2-Clause",
@@ -55,18 +36,9 @@ allow = [
     "Zlib",
 ]
 confidence-threshold = 0.8
-exceptions = [
-    # MPL-2.0 is file-level copyleft: it binds changes to these crates' own
-    # files, not the code that links them, so it is compatible with shipping
-    # this crate under MIT OR Apache-2.0. Allowed per crate, not globally, so
-    # a new MPL dependency is a deliberate decision. Both arrive through
-    # `dirs` (option-ext) and `hf-hub`'s xet stack (colored).
-    { allow = ["MPL-2.0"], crate = "colored" },
-    { allow = ["MPL-2.0"], crate = "option-ext" },
-    # Mozilla's root-certificate bundle, via reqwest's rustls-platform-verifier.
-    # CDLA-Permissive-2.0 is a permissive data licence.
-    { allow = ["CDLA-Permissive-2.0"], crate = "webpki-root-certs" },
-]
+# Per-crate licence exceptions: none is needed today. An exception is added only when a
+# dependency actually requires one (cargo-deny warns about one it never matches).
+exceptions = []
 
 [bans]
 multiple-versions = "allow"

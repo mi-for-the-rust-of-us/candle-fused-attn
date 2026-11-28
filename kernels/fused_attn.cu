@@ -52,9 +52,10 @@ extern "C" __global__ void __launch_bounds__(NT) fattn_bwd_dot_f32_d64(
   const int i = row % S, h = (row / S) % H, b = row / (S * H);
   const float* op = o + (((int64_t)b * S + i) * H + h) * HD;
   const float* gp = d_o + b * do_sb + i * do_ss + h * do_sh;
-  float x = op[lane] * gp[lane] + op[lane + 32] * gp[lane + 32];
+  float x = fmaf(op[lane], gp[lane], __fmul_rn(op[lane + 32], gp[lane + 32]));
   // DETERMINISM: each lane its two products, then the xor butterfly 16, 8, 4, 2, 1: one fixed
-  // order, whatever the card or the schedule.
+  // order, whatever the card or the schedule. The products are spelled as nvcc already emitted
+  // them (an `fma.rn` over a product), so no contraction is left to the driver's JIT.
 #pragma unroll
   for (int off = 16; off > 0; off >>= 1) x += __shfl_xor_sync(0xffffffffu, x, off);
   if (lane == 0) dsum[row] = x;
@@ -306,7 +307,13 @@ extern "C" __global__ void __launch_bounds__(NT) fattn_bwd_f32_d64(
         for (int jj = 0; jj < 4; ++jj) {
           const int jl = kx + 16 * jj, j = k0 + jl;
           const bool live = i < S && j < S && !(causal && j > i);
-          Ps[il * LD + jl] = live ? expf(s[r][jj] * scale - li) : 0.0f;
+          // DETERMINISM: s * scale - li as ONE fma, pinned: written `s * scale - li`, the PTX
+          // keeps an unrounded mul and sub, which the driver's JIT may fuse or not, so the
+          // gradients' bits would follow the installed driver. fmaf is what ptxas does today.
+          // REFERENCE: softmax.h `scale_apply_exp2` (FlashAttention-2, as vendored in candle 0.11's
+          // candle-flash-attn) -- leaves `x * scale - max_scaled` to the compiler; PyTorch pins
+          // its product with __fmul_rn (UNFUSE_FMA, pytorch#121558). Here the fused form is kept.
+          Ps[il * LD + jl] = live ? expf(fmaf(s[r][jj], scale, -li)) : 0.0f;
         }
       }
     }
@@ -444,7 +451,18 @@ extern "C" __global__ void __launch_bounds__(NT) fattn_bwd_f32_d64(
 // 414-470: V issued before the QK^T gemm, the next K before softmax and PV); departs on the
 // arithmetic: fp32 FFMA on CUDA cores, no tensor cores (FA-2 is f16/bf16 only).
 // Shared memory: dynamic, (2 FW_QRYS + 2 FW_KEYS) LD floats = 69,632 B (68 KB; TWIN:
-// src/cuda.rs:FWD_SMEM): one block per SM on the RTX 5060 Ti (measured).
+// src/cuda.rs:FWD_SMEM): one block per SM on the 100 KB cards (sm_86 / 89 / 120: the RTX 5060 Ti,
+// measured), two on the A100 (164 KB per SM).
+// Launch bounds (FW_BOUNDS): on sm_80, (NT, 2): at most 128 registers per thread, so two blocks
+// fit the 65,536-register file. ptxas cannot see dynamic shared memory: without the minimum it
+// sized the sm_80 forward for an occupancy the 68 KB block cannot reach, and gave it 80 registers
+// (114-122 elsewhere; 2026-10-07 audit, P2). Elsewhere (NT), as before: the 100 KB cards fit one
+// block per SM whatever the bound, and there (NT, 2) only raised ptxas's register budget to 128,
+// with no occupancy behind it (checked 2026-11-28: the forward's SASS changed on sm_86/89/120a).
+// The other targets (sm_70, sm_87, sm_90 and up) keep (NT) too: unmeasured, not shown to gain.
+// REFERENCE: kernel_forward.h (PyTorch v2.10, mem_eff_attention) -- `__launch_bounds__(kNumThreads,
+// kMinBlocksPerSm)`, the minimum derived from the warps per SM it aims for; here two blocks of 8
+// warps, the A100's real occupancy for this block.
 // ------------------------------------------------------------------------------------------------
 #define FW_QRYS 64  // TWIN: src/cuda.rs:FWD_QUERIES
 #define FW_KEYS 64  // TWIN: src/cuda.rs:FWD_KEYS
@@ -466,7 +484,13 @@ __device__ __forceinline__ float row_sum16(float x) {
   return x + __shfl_xor_sync(0xffffffffu, x, 8);
 }
 
-extern "C" __global__ void __launch_bounds__(NT) fattn_fwd_f32_d64(
+#if __CUDA_ARCH__ == 800
+#define FW_BOUNDS __launch_bounds__(NT, 2)  // two 68 KB blocks per SM (164 KB): the A100
+#else
+#define FW_BOUNDS __launch_bounds__(NT)  // as before 0.5.0: every other target
+#endif
+
+extern "C" __global__ void FW_BOUNDS fattn_fwd_f32_d64(
     const float* __restrict__ q, const float* __restrict__ k, const float* __restrict__ v,
     float* __restrict__ o, float* __restrict__ lse,
     int B, int H, int S, float scale, int causal,
@@ -545,7 +569,14 @@ extern "C" __global__ void __launch_bounds__(NT) fattn_fwd_f32_d64(
       float psum = 0.0f;
 #pragma unroll
       for (int jj = 0; jj < 4; ++jj) {
-        const float p = m_new == -INFINITY ? 0.0f : expf(s[r][jj] - m_new);
+        // DETERMINISM: the subtraction rounded on its own (__fsub_rn), so the JIT cannot fuse
+        // it with the `s * scale` above: the product and the difference each round once, as
+        // ptxas does today. Pinned here and not on the product: __fmul_rn there changes how
+        // nvcc lowers the masked select, and sm_80-89 then spill (checked with ptxas -v).
+        // REFERENCE: softmax.h `scale_apply_exp2` (FlashAttention-2, as vendored in candle 0.11's
+        // candle-flash-attn) -- the same `x * scale - max` left to the compiler; PyTorch pins it
+        // (UNFUSE_FMA, pytorch#121558). Here the unfused form is kept, as today.
+        const float p = m_new == -INFINITY ? 0.0f : expf(__fsub_rn(s[r][jj], m_new));
         Ps[(r0 + r) * LD + tx + 16 * jj] = p;
         psum += p;
       }

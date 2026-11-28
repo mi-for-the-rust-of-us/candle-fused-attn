@@ -2,23 +2,23 @@
 name = "candle-fused-attn"
 version = "0.4.0"
 edition = "2024"
-# The MSRV of the org's leaf libraries (anamnesis, hypomnesis); also this crate's true floor:
-# candle-core 0.11 pulls zip 8.6, which needs 1.88 (built and tested with +1.88 --locked).
-rust-version = "1.88"
+# This crate's true floor, above the org's leaf-library MSRV (1.88: anamnesis, hypomnesis):
+# candle-core 0.11.1 needs 1.94 on x86_64 (AVX-512/AMX intrinsics, a safe `__cpuid_count`) and
+# declares no `rust-version` (1.88-1.93 do not build it; checked 2026-11-06 and 2026-11-28).
+rust-version = "1.94"
 authors = ["Eric Jacopin"]
 description = "Fused fp32 scaled-dot-product attention for candle, forward AND backward: the FlashAttention-2 algorithm in plain fp32, a bit-reproducible backward, over stock candle."
 license = "MIT OR Apache-2.0"
 keywords = ["candle", "attention", "fp32", "cuda", "training"]
 categories = ["science", "algorithms"]
 repository = "https://github.com/mi-for-the-rust-of-us/candle-fused-attn"
-homepage = "https://github.com/mi-for-the-rust-of-us/candle-fused-attn"
 documentation = "https://docs.rs/candle-fused-attn"
 readme = "README.md"
 # The benchmark's outputs and local Python caches are not part of the crate.
 exclude = ["target/", "bench/__pycache__/", "bench/results/profiles/", ".github/"]
 
 [dependencies]
-candle-core = "0.11"
+candle-core = "0.11.1"
 
 # docs.rs has no CUDA toolkit: it documents the default (CPU) feature set.
 [package.metadata.docs.rs]

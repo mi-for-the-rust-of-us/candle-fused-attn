@@ -1,10 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
+#![allow(clippy::unwrap_used)]
 // EXPLICIT: tests — a panic is the failure report.
 #![allow(
     clippy::many_single_char_names,
@@ -158,6 +153,39 @@ fn check(device: &Device, (b, s, h, d): (usize, usize, usize, usize), causal: bo
     }
 }
 
+/// Batch 0 and sequence 0 on `device`: both entry points, causal and not, give an empty output
+/// and an empty gradient, as candle's own ops do; and `fused_attention` with `heads` 0. (In 0.4,
+/// on CUDA, `fused_attention_qkv` panicked inside `cudarc` and `fused_attention` returned
+/// `CUDA_ERROR_INVALID_VALUE`; on the CPU both returned candle's `empty tensor for reduce`.)
+fn check_empty(device: &Device) {
+    let (h, d) = (2, 64);
+    for (b, s) in [(0, 5), (2, 0)] {
+        let (qkv, w) = inputs(b, s, h, d, device);
+        for causal in [false, true] {
+            for path in [Path::Fused, Path::FusedQkv] {
+                let (o, g) = run(path, &qkv, &w, h, d, causal);
+                assert_eq!(o.dims(), &[b, s, h * d], "{path:?} b{b} s{s}: output");
+                assert_eq!(g.dims(), &[b, s, 3 * h * d], "{path:?} b{b} s{s}: gradient");
+            }
+        }
+    }
+    let shape = (2, 0, 5, d); // [batch, heads 0, seq, head_dim]
+    let var = || Var::zeros(shape, DType::F32, device).unwrap();
+    let (q, k, v) = (var(), var(), var());
+    let o = fused_attention(&q, &k, &v, 0.125, false).unwrap();
+    assert_eq!(o.dims(), &[2, 0, 5, d], "heads 0: output");
+    let grads = o.sum_all().unwrap().backward().unwrap();
+    for (name, x) in [("q", &q), ("k", &k), ("v", &v)] {
+        let g = grads.get(x.as_tensor()).unwrap();
+        assert_eq!(g.dims(), &[2, 0, 5, d], "heads 0: gradient of {name}");
+    }
+}
+
+#[test]
+fn cpu_empty_inputs_give_empty_outputs() {
+    check_empty(&Device::Cpu);
+}
+
 #[test]
 fn cpu_matches_composed_autograd() {
     for causal in [false, true] {
@@ -218,6 +246,12 @@ mod cuda {
                 check(&dev, shape, causal, 5e-6);
             }
         }
+    }
+
+    #[test]
+    fn cuda_empty_inputs_give_empty_outputs() {
+        let Ok(dev) = Device::new_cuda(0) else { return };
+        check_empty(&dev);
     }
 
     /// dQ is summed across key blocks under turn counters, so scheduling decides WHEN each block

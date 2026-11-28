@@ -3,10 +3,10 @@
 [![CI](https://github.com/mi-for-the-rust-of-us/candle-fused-attn/actions/workflows/ci.yml/badge.svg)](https://github.com/mi-for-the-rust-of-us/candle-fused-attn/actions/workflows/ci.yml)
 [![crates.io](https://img.shields.io/crates/v/candle-fused-attn.svg)](https://crates.io/crates/candle-fused-attn)
 [![docs.rs](https://docs.rs/candle-fused-attn/badge.svg)](https://docs.rs/candle-fused-attn)
-[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue.svg)](https://www.rust-lang.org)
+[![MSRV](https://img.shields.io/badge/MSRV-1.94-blue.svg)](https://www.rust-lang.org)
 [![license](https://img.shields.io/crates/l/candle-fused-attn.svg)](https://github.com/mi-for-the-rust-of-us/candle-fused-attn#license)
 [![unsafe: deny](https://img.shields.io/badge/unsafe-deny_(CUDA_launches_only)-blue.svg)](https://github.com/rust-secure-code/safety-dance/)
-[![NVIDIA](https://img.shields.io/badge/NVIDIA-CUDA_sm__70%2B-76B900.svg?logo=nvidia&logoColor=white)](#limits)
+[![NVIDIA](https://img.shields.io/badge/NVIDIA-CUDA_sm__80%2B-76B900.svg?logo=nvidia&logoColor=white)](#limits)
 
 > **ἐξ ἐλαχίστου πλεῖστον** · *ex elakhístou pleîston* · from the least, the most<br>
 > **ἐξ ὀλίγων πολλά** · *ex olígōn pollá* · from few things, many
@@ -49,6 +49,10 @@ backward, single-head).
 - **A deterministic backward in one pass**: each key block computes dK, dV and a dQ partial, and
   the key blocks add their dQ partials **in key-block order** (a turn counter per query tile).
   Reruns are bit-identical; PyTorch's fp32 backward adds the same partials in arrival order.
+  Scope: tested on one machine (build, driver, card). Every multiply-add pairing that today's
+  `ptxas` would fuse is fixed in the source, not left to the driver's compiler
+  (`scripts/check-fmad.sh`); across architectures the bits may differ (`expf` uses the GPU's
+  `ex2.approx`).
 - **No copies, no glue on the qkv path**: q, k, v are read through their strides, O is written in
   the merge-heads layout, and the backward writes one gradient shaped like the projection. On an
   RTX 5060 Ti that path costs 3.98 ms per forward + backward, against 11.25 ms for the same
@@ -59,34 +63,35 @@ backward, single-head).
 ## Measured
 
 Kernel time per call, in **milliseconds**, at the canvas trainer's shape (b 64 · h 6 · s 240 ·
-d 64, non-causal), 2026-10-05; lower is better, **bold** = fastest. PyTorch SDPA is its fp32
-`scaled_dot_product_attention` (memory-efficient backend, 3xTF32 on tensor cores), measured in the
-same session. Every number and its report: [RESULTS.md](RESULTS.md).
+d 64, non-causal), 2026-11-28; lower is better, **bold** = fastest. PyTorch SDPA is its fp32 `scaled_dot_product_attention` (memory-efficient backend, 3xTF32
+on tensor cores), measured in the same session. Each card is one box (the 5060 Ti local, the
+others rented; the 5090 capped at 450 W and the A100 at 300 W): compare within a table, not across dates. Every number and its report:
+[RESULTS.md](RESULTS.md).
 
 | ![RTX 5060 Ti](https://img.shields.io/badge/RTX_5060_Ti-76B900?logo=nvidia&logoColor=white) | forward | forward + backward |
 |---|--:|--:|
-| **candle-fused-attn** 0.4.0 | **0.781** | **3.733** |
-| PyTorch SDPA | 0.903 | 4.621 |
+| **candle-fused-attn** 0.5.0 | **0.780** | **3.738** |
+| PyTorch SDPA | 0.955 | 4.606 |
 
 | ![RTX 4090](https://img.shields.io/badge/RTX_4090-76B900?logo=nvidia&logoColor=white) | forward | forward + backward |
 |---|--:|--:|
-| **candle-fused-attn** 0.4.0 | **0.255** | **1.183** |
-| PyTorch SDPA | 0.333 | 1.555 |
+| **candle-fused-attn** 0.5.0 | **0.254** | **1.193** |
+| PyTorch SDPA | 0.336 | 1.558 |
 
 | ![RTX 5090](https://img.shields.io/badge/RTX_5090-76B900?logo=nvidia&logoColor=white) | forward | forward + backward |
 |---|--:|--:|
-| **candle-fused-attn** 0.4.0 | **0.178** | **0.813** |
-| PyTorch SDPA | 0.206 | 1.022 |
+| **candle-fused-attn** 0.5.0 | **0.193** | **0.867** |
+| PyTorch SDPA | 0.245 | 1.102 |
 
 | ![RTX 3090](https://img.shields.io/badge/RTX_3090-76B900?logo=nvidia&logoColor=white) | forward | forward + backward |
 |---|--:|--:|
-| **candle-fused-attn** 0.4.0 | **0.580** | **2.337** |
-| PyTorch SDPA | 0.832 | 3.522 |
+| **candle-fused-attn** 0.5.0 | **0.580** | **2.418** |
+| PyTorch SDPA | 0.831 | 3.518 |
 
 | ![A100](https://img.shields.io/badge/A100_SXM4-76B900?logo=nvidia&logoColor=white) | forward | forward + backward |
 |---|--:|--:|
-| candle-fused-attn 0.4.0 | 0.625 | 2.856 |
-| **PyTorch SDPA** | **0.438** | **1.650** |
+| candle-fused-attn 0.5.0 | 0.601 | 2.800 |
+| **PyTorch SDPA** | **0.427** | **1.619** |
 
 **On an A100, use PyTorch's SDPA if speed is the point**: its fp32 path runs 3xTF32 on tensor
 cores, which on that card run at 8× the plain fp32 rate. On consumer cards that rate is about the
@@ -95,13 +100,17 @@ plain fp32 rate, and this crate's plain fp32 FMAs are faster.
 **Accuracy** against fp64 (normwise relative error, dQ): candle-fused-attn 4.0e-7 on every card,
 SDPA 8.0e-7 to 1.0e-6 — plain fp32 FMAs keep about half SDPA's error.
 
-**0.3.0 → 0.4.0**, alternated in one session, outputs bit-identical: backward kernel −5.6 to −6.9 %
+**0.4.0 → 0.5.0**, alternated in one session, outputs bit-identical on all five cards: this
+crate's kernels unchanged on the consumer cards (backward within ±0.5 %; forward within
+2 %, its code unchanged), the A100's forward −1.3 % (a register budget for two blocks per SM); the training call −1.5 to +3.9 % by card, from candle 0.11.1's own
+kernels. **0.3.0 → 0.4.0**, alternated in one session, outputs bit-identical: backward kernel −5.6 to −6.9 %
 on the consumer cards, −0.5 % on the A100; the forward unchanged. **0.2.0 → 0.3.0**: forward kernel
 −37 to −44 % inside training calls, backward −9 to −16 %. How, with every prediction and every
 rejected idea: [`docs/devlog.md`](docs/devlog.md).
 
 **In a training step** (a 6-layer masked-diffusion model through candle-mi) against its PyTorch
-reference: 5.1× slower on 2026-07-29, **0.90×** on an RTX 5090 with 0.3.0.
+reference: 5.1× slower on 2026-07-29, **0.88×** on an RTX 5090 with 0.5.0, on candle patched
+0.11.1 (13 patches on candle 0.11.1), the card capped at 450 W.
 
 ## Tutorial
 
@@ -113,9 +122,11 @@ use it. Its code is [`examples/tutorial.rs`](examples/tutorial.rs), which CI run
 
 - fp32 only. On CUDA, `head_dim` must be 64 (the CPU path takes any).
 - No dropout, and no additive mask beyond `causal`.
-- The CUDA path needs compute capability **7.0 (Volta) or newer**; below 8.0 it uses ordinary
-  loads instead of `cp.async`. CUDA 13 toolkits no longer compile for Volta: on a V100, build
-  with CUDA 12. Tested on an RTX 5060 Ti, 3090, 4090 and 5090, and an A100.
+- The CUDA path needs compute capability **8.0 or newer**. **Not 7.5 (Turing: T4, RTX 20xx)**:
+  it allows 64 KB of shared memory per block, below the kernels' 68 and 85.5 KB, and the first
+  call says so. 7.0 (Volta) fits, with ordinary loads instead of `cp.async`, but CUDA 13 toolkits
+  no longer compile for it (on a V100, build with CUDA 12), and no card below 8.0 has run the
+  kernels yet. Tested on an RTX 5060 Ti, 3090, 4090 and 5090, and an A100.
 - Plain fp32 FMAs, no tensor cores: on an A100-class card PyTorch's fp32 SDPA is faster (above).
 
 ## Building and testing
@@ -124,7 +135,7 @@ use it. Its code is [`examples/tutorial.rs`](examples/tutorial.rs), which CI run
 cargo test                     # the CPU path: no GPU, no CUDA toolkit
 cargo test --features cuda     # the kernels: CUDA vs CPU within the measured band, bitwise reruns
 bash scripts/ci-local.sh       # before pushing: CI + the release's checks (--no-cuda: no GPU)
-bash bench/box.sh <label>      # one card's measurement: 0.3.0 vs this checkout, and PyTorch
+bash bench/box.sh <label>      # one card's measurement: 0.4.0 vs this checkout, and PyTorch
 ```
 
 The `cuda` feature compiles the kernels with `nvcc` at build time (the CUDA toolkit must be
@@ -164,6 +175,6 @@ at your option.
   and for published claims.
 - Plans: [ROADMAP.md](ROADMAP.md) (next: a faster forward); how a release is cut:
   [CLAUDE.md](CLAUDE.md).
-- CI runs the CPU path on the MSRV (1.88) and stable, rustdoc with private items and cargo-deny.
+- CI runs the CPU path on the MSRV (1.94) and stable, rustdoc with private items and cargo-deny.
   The CUDA tests need a GPU and run locally before each release. Releases are published from
   GitHub Actions through crates.io Trusted Publishing, after the maintainer's approval.
