@@ -14,6 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   1.94 already failed inside candle: the MSRV now says so. It also takes `zip` 9, which clears the
   eight RustSec advisories against `zip` 8.6.0 (none was reachable from this crate or from candle;
   `deny.toml` no longer ignores them). The `cudarc` under the launches is unchanged (0.19.10).
+  candle 0.11.1's own kernels move a whole training call by card, while this crate's do not
+  (alternated against 0.4.0, 2026-11-28): −1.5 % on an A100, −1.4 % on an RTX 5090, +1.2 % on a
+  4090, +3.9 % on a 3090 (its elementwise `badd`/`bmul` slower there; reports
+  `bench/results/2026-11-28-*-ab-v0.4.0-vs-v0.5.md`, devlog FA19).
+- **The A100's forward is compiled for two blocks per SM** (`__launch_bounds__(NT, 2)`, on sm_80
+  only): ptxas gives it 128 registers instead of 80, and the forward kernel is 1.3 % faster on an
+  A100-SXM4-40GB, outputs bitwise identical (6 alternated rounds, not overlapping;
+  `bench/results/2026-11-28-a100-ab-caac4a4-vs-v0.5.md`). Every other target's code is unchanged.
 
 ### Fixed
 
@@ -32,7 +40,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   On an RTX 5060 Ti (2026-11-28): outputs bitwise identical to 0.4.0, natively and in the
   below-8.0 variant (`bench/results/2026-11-28-rtx5060ti-bitwise-p1.md`), and the speed unchanged
   (training call −0.1 %, not separated; `ab.py`, 6 alternated rounds,
-  `bench/results/2026-11-28-rtx5060ti-ab-step2-vs-p1.md`). New `scripts/check-fmad.sh` (run by
+  `bench/results/2026-11-28-rtx5060ti-ab-step2-vs-p1.md`); bitwise identical to 0.4.0 too on an
+  RTX 3090, 4090, 5090 and an A100 (`bench/results/2026-11-28-*-bitwise-v0.5.md`, the backward
+  kernel within ±0.5 % on each). New `scripts/check-fmad.sh` (run by
   `scripts/ci-local.sh`) fails if a pair today's compiler fuses comes back. The determinism scope
   is now stated: bit-identical reruns on one machine (build, driver, card), not across GPU
   architectures. Found by the 2026-10-07 audit (P1).

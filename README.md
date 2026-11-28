@@ -63,9 +63,11 @@ backward, single-head).
 ## Measured
 
 Kernel time per call, in **milliseconds**, at the canvas trainer's shape (b 64 · h 6 · s 240 ·
-d 64, non-causal), 2026-10-05; lower is better, **bold** = fastest. PyTorch SDPA is its fp32
-`scaled_dot_product_attention` (memory-efficient backend, 3xTF32 on tensor cores), measured in the
-same session. Every number and its report: [RESULTS.md](RESULTS.md).
+d 64, non-causal), 2026-11-28 (the RTX 5060 Ti: 0.4.0, 2026-10-05); lower is better, **bold** =
+fastest. PyTorch SDPA is its fp32 `scaled_dot_product_attention` (memory-efficient backend, 3xTF32
+on tensor cores), measured in the same session. Each card is one rented box, the 5090 capped at
+450 W and the A100 at 300 W: compare within a table, not across dates. Every number and its report:
+[RESULTS.md](RESULTS.md).
 
 | ![RTX 5060 Ti](https://img.shields.io/badge/RTX_5060_Ti-76B900?logo=nvidia&logoColor=white) | forward | forward + backward |
 |---|--:|--:|
@@ -74,23 +76,23 @@ same session. Every number and its report: [RESULTS.md](RESULTS.md).
 
 | ![RTX 4090](https://img.shields.io/badge/RTX_4090-76B900?logo=nvidia&logoColor=white) | forward | forward + backward |
 |---|--:|--:|
-| **candle-fused-attn** 0.4.0 | **0.255** | **1.183** |
-| PyTorch SDPA | 0.333 | 1.555 |
+| **candle-fused-attn** 0.5.0 | **0.254** | **1.193** |
+| PyTorch SDPA | 0.336 | 1.558 |
 
 | ![RTX 5090](https://img.shields.io/badge/RTX_5090-76B900?logo=nvidia&logoColor=white) | forward | forward + backward |
 |---|--:|--:|
-| **candle-fused-attn** 0.4.0 | **0.178** | **0.813** |
-| PyTorch SDPA | 0.206 | 1.022 |
+| **candle-fused-attn** 0.5.0 | **0.193** | **0.867** |
+| PyTorch SDPA | 0.245 | 1.102 |
 
 | ![RTX 3090](https://img.shields.io/badge/RTX_3090-76B900?logo=nvidia&logoColor=white) | forward | forward + backward |
 |---|--:|--:|
-| **candle-fused-attn** 0.4.0 | **0.580** | **2.337** |
-| PyTorch SDPA | 0.832 | 3.522 |
+| **candle-fused-attn** 0.5.0 | **0.580** | **2.418** |
+| PyTorch SDPA | 0.831 | 3.518 |
 
 | ![A100](https://img.shields.io/badge/A100_SXM4-76B900?logo=nvidia&logoColor=white) | forward | forward + backward |
 |---|--:|--:|
-| candle-fused-attn 0.4.0 | 0.625 | 2.856 |
-| **PyTorch SDPA** | **0.438** | **1.650** |
+| candle-fused-attn 0.5.0 | 0.601 | 2.800 |
+| **PyTorch SDPA** | **0.427** | **1.619** |
 
 **On an A100, use PyTorch's SDPA if speed is the point**: its fp32 path runs 3xTF32 on tensor
 cores, which on that card run at 8× the plain fp32 rate. On consumer cards that rate is about the
@@ -99,13 +101,17 @@ plain fp32 rate, and this crate's plain fp32 FMAs are faster.
 **Accuracy** against fp64 (normwise relative error, dQ): candle-fused-attn 4.0e-7 on every card,
 SDPA 8.0e-7 to 1.0e-6 — plain fp32 FMAs keep about half SDPA's error.
 
-**0.3.0 → 0.4.0**, alternated in one session, outputs bit-identical: backward kernel −5.6 to −6.9 %
+**0.4.0 → 0.5.0**, alternated in one session, outputs bit-identical on all five cards: this
+crate's kernels unchanged on the consumer cards (backward within ±0.5 %; forward within
+2 %, its code unchanged), the A100's forward −1.3 % (a register budget for two blocks per SM); the training call −1.5 to +3.9 % by card, from candle 0.11.1's own
+kernels. **0.3.0 → 0.4.0**, alternated in one session, outputs bit-identical: backward kernel −5.6 to −6.9 %
 on the consumer cards, −0.5 % on the A100; the forward unchanged. **0.2.0 → 0.3.0**: forward kernel
 −37 to −44 % inside training calls, backward −9 to −16 %. How, with every prediction and every
 rejected idea: [`docs/devlog.md`](docs/devlog.md).
 
 **In a training step** (a 6-layer masked-diffusion model through candle-mi) against its PyTorch
-reference: 5.1× slower on 2026-07-29, **0.90×** on an RTX 5090 with 0.3.0.
+reference: 5.1× slower on 2026-07-29, **0.88×** on an RTX 5090 with 0.5.0, on candle patched
+0.11.1 (13 patches on candle 0.11.1), the card capped at 450 W.
 
 ## Tutorial
 

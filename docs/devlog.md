@@ -29,7 +29,7 @@ per-release roadmaps ([`roadmap-v0.3.0.md`](roadmap-v0.3.0.md)); shipped history
 | [FA16](#fa16--the-dv-half-stops-waiting-for-ds) | 2026-10-05 | does letting the dV half start as soon as P is written (a 128-thread barrier for the dK half) give back FA14's barrier cost, bit for bit? | P1, P4 **met**; P2, P3 **missed** (+1.4 %, barrier stall up) — **rejected, reverted** |
 | [FA17](#fa17--fa14-on-three-rented-cards-rtx-5090-rtx-4090-and-a-first-a100) | 2026-10-05 | does FA14 hold off the 5060 Ti, and where does the crate stand on a datacenter card? | P1–P4 **met** (backward −5.7 / −5.6 / −0.5 %; SDPA 1.73× faster than ours on the A100); P5 not measurable on vast |
 | [FA18](#fa18--nothing-left-to-the-drivers-jit-v050-step-3) | 2026-11-28 | can every mul/add pair the driver could fuse be pinned without changing a bit or a cycle? | **met** on the 5060 Ti: bitwise identical to 0.4.0 (native and below-8.0), training call −0.1 % (not separated); sm_80–89 bits left to the rental round |
-| [FA19](#fa19--v050-on-four-rented-cards-and-p2-on-the-a100) | 2026-11-28 | does 0.5.0 stay bitwise identical to 0.4.0 on four rented cards, and does `__launch_bounds__(NT, 2)` speed the A100's forward? | registered; to run |
+| [FA19](#fa19--v050-on-four-rented-cards-and-p2-on-the-a100) | 2026-11-28 | does 0.5.0 stay bitwise identical to 0.4.0 on four rented cards, and does `__launch_bounds__(NT, 2)` speed the A100's forward? | P1–P3, P6 **met** (bitwise identical on all four; trainer `e468259` 0.54 % faster, 0.88× PyTorch); P4's rule met, its range missed (forward −1.3 %): P2 kept |
 
 ---
 
@@ -1259,4 +1259,72 @@ and records what changed since.*
   pinned by git `rev`, candle-mi at `0bf1a0f`, Rust ≥ 1.95 for candle-mi). On the box, both trainer
   binaries are built by `build_fused_ab.sh both` before any timing (CPU-heavy: candle-kernels
   twice); it refuses unless the two lockfiles differ only in candle-fused-attn's source.
+
+### FA19 — result (2026-11-28)
+
+*Run 15:35–16:42 UTC at `e468259`, from git bundles (`bench/remote_box.sh`). Every report is under
+`bench/results/2026-11-28-*`.*
+
+| card | vast instance | power limit | driver | CPU | `box.sh` runs (UTC) |
+|---|---|---|---|---|---|
+| A100-SXM4-40GB, ECC on | 63039858 | 300 W (October's: 400 W) | 615.71.09 | Xeon E5-2640 v3 | 15:35–15:43 (BASE v0.4.0), 15:43–15:48 (BASE `caac4a4`) |
+| RTX 3090 | 63041492 | 350 W | 620.70.06 | EPYC 7K62 | 15:48–15:56 |
+| RTX 4090 | 63042311 | 450 W | 595.71.05 | EPYC 7K62 | 16:06–16:17 |
+| RTX 5090 | 63045547 | 450 W (default 575; October's: 500 W) | 595.99.02 | Ryzen 9 9950X | 16:41–16:42 (cited); 16:27–16:31 (overlapped, below) |
+
+- **P1 (gate): met.** v0.4.0 and `e468259` bitwise identical on all four cards (24 of 24 outputs:
+  6 shapes × 2 entry points × {o, dqkv}); the CUDA tests pass on each. On the A100 also `caac4a4`
+  = `e468259` (P2 changes no bit) and, the amendment's diff, v0.4.0 = `caac4a4` (P1 alone on
+  sm_80). The sm_80–89 backward that FA18 left to this round has the bits of 0.4.0.
+- **P2: met.** Backward kernel against v0.4.0: +0.1 % (A100), +0.1 % (3090), +0.5 % (4090), −0.3 %
+  (5090). Not predicted, and outside ±3 % on two cards: the small D kernel (`fattn_bwd_dot`, 31 to
+  71 µs) reads +3.1 % (A100) and +4.9 % (4090), +0.2 % (3090), −0.4 % (5090). Its SASS differs from
+  v0.4.0's in register numbers only (7 lines on sm_80 and on sm_89, the same instructions in the
+  same order, checked after the round), and candle's kernels around it changed: **not separated**,
+  for lack of the control (same candle, v0.4.0's D kernel). In the A100's P2 run, where both sides
+  have candle 0.11.1 and `e468259`'s D kernel, it reads +0.1 %. At most 3.3 µs, 0.2 % of the 4090's
+  training call.
+- **P3: met.** Forward kernel in no-grad calls: −0.0 % (3090), +0.1 % (4090), −0.1 % (5090); inside
+  training calls +0.5 % (4090) and +1.9 % (5090), with byte-identical forward PTX: context, as in
+  FA14's footnote.
+- **P4: decision rule met, range missed.** P2 alone (`caac4a4` → `e468259`, A100): bitwise identical,
+  forward kernel 609.3 → 601.5 µs, **−1.3 %**, rounds 0.609 against 0.601–0.602, no overlap;
+  backward +0.0 %, training call −0.2 %. **P2 stays in 0.5.0.** The predicted −2 to −10 % was too
+  optimistic: 48 more registers bought 1.3 %.
+- **P5 (recorded): the training call moves with candle 0.11.1, both ways.** v0.4.0 → `e468259`:
+  −1.5 % (A100), **+3.9 %** (3090), +1.2 % (4090), −1.4 % (5090); the 5060 Ti's was +1.7 % (FA18).
+  Our kernels do not move (above); candle's do: `fast_sum` −29 to −38 % on every card, `bmul`
+  +25 % (3090), +14 % (4090), −12 % (5090), −0.5 % (A100); `badd` +19 % (3090), +5 % (4090), +6 %
+  (5090), +0.6 % (A100).
+- **P6: met.** The canvas trainer at batch 128 on the 5090, A B B A: `e468259` 65.07 ms per step,
+  v0.4.0 65.42 ms, `e468259` **0.54 % faster**, within ±1 %. PyTorch 73.75 ms in the same rounds:
+  candle takes **0.88×** PyTorch's time, on candle *patched* 0.11.1 (13 patches; October's 0.90×
+  was on the same fork's earlier base). The card sat at its 450 W cap: SM clock 2,527 → 2,220 MHz
+  over the four rounds, a drift larger than the A–B gap that the A B B A order cancels to first
+  order. Report `2026-11-28-rtx5090-trainer-ab-v0.4.0-vs-v0.5.md`; logs in askesis `fa050` at
+  `3f4cf4a`.
+
+Against PyTorch's SDPA (fp32, memory-efficient backend), same box, same session, kernel time per
+call in ms, forward / fwd + bwd net of the loss head: A100 0.601 / 2.800 against **0.427 / 1.619**
+(SDPA 1.73× faster on a training call, as in October); 3090 **0.580 / 2.418** against 0.831 / 3.518
+(ours 1.45×); 4090 **0.254 / 1.193** against 0.336 / 1.558 (1.31×); 5090 **0.193 / 0.867** against
+0.245 / 1.102 (1.27×). Accuracy against fp64 unchanged on every card (dQ 4.0e-7; SDPA 8.0e-7 to
+1.0e-6).
+
+**Deviations from the protocol, none of which touches a comparison (each runs on one box).**
+(1) "One box at a time" was not kept: rentals overlapped while the next card was found (A100 with
+3090, 3090 with 4090, 4090 with 5090); never two runs on one box but once: (2) on the 5090, the
+askesis trainer's sync and builds started at 16:30:26 while `box.sh`'s `ab.py` ran (until
+16:31:13). That run is kept, not cited (`…-rtx5090-ab-v0.4.0-vs-v0.5-overlapped.md`); the rerun on
+the quiet box, after the trainer, agrees with it within 0.2 % on every kernel. (3) Power limits
+below October's on the A100 (300 W) and the 5090 (450 W). On the A100 it did not bind: every
+round's clock sampled at 1095–1260 MHz, as in October's 400 W box, and this box was slightly faster than
+October's on both sides (SDPA 1.619 against 1.650 ms). (4) Two boxes were dropped before any
+measurement: an A100 80 GB rented by mistake, and a first 5090 (63043379) whose network dropped
+full-size packets (a path-MTU black hole: cargo's TLS handshake to crates.io never completed, a
+3 kB request stalled). (5) The A100's run 1, round 5: B's forward at 477 µs, all 20 calls (609 ×
+1095/1410: one round at full boost clock); the medians and the decision are unchanged.
+
+**Decision.** P1 holds on every card, P2 is kept: 0.5.0 goes to its release (plan step 8) with the
+kernels of `e468259`.
 
