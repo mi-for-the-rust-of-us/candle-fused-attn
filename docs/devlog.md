@@ -29,6 +29,7 @@ per-release roadmaps ([`roadmap-v0.3.0.md`](roadmap-v0.3.0.md)); shipped history
 | [FA16](#fa16--the-dv-half-stops-waiting-for-ds) | 2026-10-05 | does letting the dV half start as soon as P is written (a 128-thread barrier for the dK half) give back FA14's barrier cost, bit for bit? | P1, P4 **met**; P2, P3 **missed** (+1.4 %, barrier stall up) — **rejected, reverted** |
 | [FA17](#fa17--fa14-on-three-rented-cards-rtx-5090-rtx-4090-and-a-first-a100) | 2026-10-05 | does FA14 hold off the 5060 Ti, and where does the crate stand on a datacenter card? | P1–P4 **met** (backward −5.7 / −5.6 / −0.5 %; SDPA 1.73× faster than ours on the A100); P5 not measurable on vast |
 | [FA18](#fa18--nothing-left-to-the-drivers-jit-v050-step-3) | 2026-11-28 | can every mul/add pair the driver could fuse be pinned without changing a bit or a cycle? | **met** on the 5060 Ti: bitwise identical to 0.4.0 (native and below-8.0), training call −0.1 % (not separated); sm_80–89 bits left to the rental round |
+| [FA19](#fa19--v050-on-four-rented-cards-and-p2-on-the-a100) | 2026-11-28 | does 0.5.0 stay bitwise identical to 0.4.0 on four rented cards, and does `__launch_bounds__(NT, 2)` speed the A100's forward? | registered; to run |
 
 ---
 
@@ -1173,3 +1174,63 @@ kernel +10 % with an unchanged SASS (117.3 µs under candle 0.11.0, 128.9 under 
 the kernels around it changed). Those are the gradient accumulation the audit's P6 counts in the
 published "forward + backward". The rental round re-measures the README's figures on candle
 0.11.1 (step 7).
+
+## FA19 — v0.5.0 on four rented cards, and P2 on the A100
+
+*Registered 2026-11-28, before any rental (0.5.0 step 7; plan
+[`roadmap-v0.5.0.md`](roadmap-v0.5.0.md)).*
+
+**Why.** Steps 1–6 were settled on the RTX 5060 Ti, but two things can only be decided on other
+cards. (1) P1 (FA18) left the backward's SASS on sm_80/86/89 different from 0.4.0's in its
+integer code: the bits must be shown there. (2) P2, step 6: on sm_80 only (`FW_BOUNDS`,
+`__CUDA_ARCH__ == 800`), the forward declares `__launch_bounds__(NT, 2)`, and ptxas gives it 128
+registers instead of 80, no spill, the floating-point instructions unchanged in count. On
+sm_86/89/120a the module is identical to step 5's (checked on the CPU, native and below-8.0), so
+the A100 alone can say whether P2 pays. And the move to candle-core 0.11.1 changes candle's own
+kernels in the training call (FA18: +1.7 % on the 5060 Ti), so the README's figures must be
+re-measured.
+
+**Protocol.** vast.ai, `PyTorch (Vast)` template, one box at a time, as FA17. On each box
+`bench/remote_box.sh … send / run / pull` at the commit that ends step 6, `bench/box.sh` with
+`BASE=v0.4.0` (machine record, both builds on the box, the bitwise gate, the CUDA tests,
+`compare.py` against `PyTorch`'s SDPA, `ab.py` 6 rounds). Cards: RTX 5090, RTX 4090, RTX 3090,
+A100-SXM4-40GB. On the A100, a second `box.sh` with `BASE=caac4a4` (step 5, the commit before
+P2): P2 alone. No Nsight Compute (vast: `ERR_NVGPUCTRPERM`), times only.
+
+The canvas training step joins: the parallel askesis session delivered before this registration
+(2026-11-28). The candle fork is rebased onto upstream 0.11.1 (59f8e903, the commit crates.io's
+candle-core 0.11.1 records): tag `patched-0.11.1-r1` = `53af69e1`, on the public
+`PCfVW/candle`, all 13 patches carried over unchanged in content (3 with new context lines
+only); its gates pass on CPU and CUDA, canvas's 35 suites pass, and the V9 PyTorch parity oracle
+reads 2.37e-07 against a bar of 5e-3. The trainer is askesis `askesis-fa050` (branch `fa050`,
+`1f2528d`, from acsp14 at `3c9000b`, FA12's trainer), its candle pinned by git `rev` to
+`53af69e1`. On the 5090: the trainer A/B v0.4.0 against step 6, both binaries from that one tree,
+differing only in candle-fused-attn's `rev`, then `torch_vs_candle.sh` against PyTorch. The
+ratio to PyTorch is then measured with candle *patched* 0.11.1 (13 patches), not stock candle,
+and the README says so.
+
+**Predictions.**
+
+- **P1 (gate):** v0.4.0 and step 6 bitwise identical on each card (6 shapes, both entry points);
+  the CUDA tests pass.
+- **P2:** our backward kernel within ±3 % of v0.4.0's on each card (FA18: P1 is arithmetic-neutral;
+  the sm_80/86/89 backward differs in integer code only).
+- **P3:** our forward kernel within ±3 % of v0.4.0's on the 5090, 4090 and 3090 (P2 is sm_80-only;
+  their forward SASS is v0.4.0's).
+- **P4 (A100, `BASE=caac4a4`):** P2 bitwise identical, and the forward kernel −2 to −10 % (48 more
+  registers, no occupancy change: the A100 already ran two blocks per SM). No prediction on the
+  backward (unchanged by P2).
+- **P5:** the training call (all kernels, `ab.py`) may move with candle 0.11.1's kernels, as on the
+  5060 Ti (+1.7 %); recorded per card, not a gate.
+- **P6 (trainer, if it runs):** v0.4.0 against step 6 within ±1 % on the step's throughput; no
+  prediction on the ratio to PyTorch (the candle fork itself moved).
+
+**Decision rules (fixed now).** P1 fails on any card: stop, no release, investigate. P4: P2 stays
+in 0.5.0 only if it is bitwise identical and the A100's forward gains with no overlap between the
+rounds; otherwise its commit is reverted before the tag, and this entry says so. P2 or P3 out of
+range: investigate before tagging (a codegen effect P1 did not foresee). The README and RESULTS
+take every card's numbers, with their reports under `bench/results/`.
+
+**Observed before registering, not part of the round.** The forward of the below-8.0 variant
+(`FATTN_SYNC_LOADS`, only built when forced on these cards) spills in 0.4.0 already: 64 bytes on
+sm_80, 48 on sm_86/89 (`ptxas -v`). P2 removes the sm_80 spill; sm_86/89 are unchanged.

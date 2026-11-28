@@ -49,6 +49,15 @@ quick fixes, `__launch_bounds__` on the A100's forward if it pays (P2), then a r
 cards and the canvas training step. Plan, done criteria and status:
 [`docs/roadmap-v0.5.0.md`](docs/roadmap-v0.5.0.md).
 
+## Right after 0.5.0 (chosen 2026-11-28)
+
+- **File-level lint allowances in `tests/` and `examples/` as `#![expect(...)]`**, so an
+  allowance nobody triggers any more fails the build by itself instead of waiting for an audit
+  (the 2026-10-07 audit's A4 suggestion; stable since 1.81, inside the MSRV). It changes
+  CONVENTIONS § *Test-module lint allowances*, which today asks for `allow` checked by a
+  temporary `expect`; first commit after the 0.5.0 tag, so 0.6.0 ships with it. Check every file
+  on 1.94 and stable, with and without `--features cuda` (some lints fire on one only).
+
 ## Next: candidates (not yet chosen)
 
 - **The A100 (and datacenter cards), in two steps.** First, *why* it is slower: a profile with

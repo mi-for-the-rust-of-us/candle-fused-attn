@@ -451,7 +451,17 @@ extern "C" __global__ void __launch_bounds__(NT) fattn_bwd_f32_d64(
 // 414-470: V issued before the QK^T gemm, the next K before softmax and PV); departs on the
 // arithmetic: fp32 FFMA on CUDA cores, no tensor cores (FA-2 is f16/bf16 only).
 // Shared memory: dynamic, (2 FW_QRYS + 2 FW_KEYS) LD floats = 69,632 B (68 KB; TWIN:
-// src/cuda.rs:FWD_SMEM): one block per SM on the RTX 5060 Ti (measured).
+// src/cuda.rs:FWD_SMEM): one block per SM on the 100 KB cards (sm_86 / 89 / 120: the RTX 5060 Ti,
+// measured), two on the A100 (164 KB per SM).
+// Launch bounds (FW_BOUNDS): on sm_80, (NT, 2): at most 128 registers per thread, so two blocks
+// fit the 65,536-register file. ptxas cannot see dynamic shared memory: without the minimum it
+// sized the sm_80 forward for an occupancy the 68 KB block cannot reach, and gave it 80 registers
+// (114-122 elsewhere; 2026-10-07 audit, P2). Elsewhere (NT) as before: the 100 KB cards fit one
+// block per SM whatever the bound, and there (NT, 2) only raised ptxas's register budget to 128,
+// with no occupancy behind it (checked 2026-11-28: the forward's SASS changed on sm_86/89/120a).
+// REFERENCE: kernel_forward.h (PyTorch v2.10, mem_eff_attention) -- `__launch_bounds__(kNumThreads,
+// kMinBlocksPerSm)`, the minimum derived from the warps per SM it aims for; here two blocks of 8
+// warps, the A100's real occupancy for this block.
 // ------------------------------------------------------------------------------------------------
 #define FW_QRYS 64  // TWIN: src/cuda.rs:FWD_QUERIES
 #define FW_KEYS 64  // TWIN: src/cuda.rs:FWD_KEYS
@@ -473,7 +483,13 @@ __device__ __forceinline__ float row_sum16(float x) {
   return x + __shfl_xor_sync(0xffffffffu, x, 8);
 }
 
-extern "C" __global__ void __launch_bounds__(NT) fattn_fwd_f32_d64(
+#if __CUDA_ARCH__ == 800
+#define FW_BOUNDS __launch_bounds__(NT, 2)  // two 68 KB blocks per SM (164 KB): the A100
+#else
+#define FW_BOUNDS __launch_bounds__(NT)  // one block per SM on the 100 KB cards
+#endif
+
+extern "C" __global__ void FW_BOUNDS fattn_fwd_f32_d64(
     const float* __restrict__ q, const float* __restrict__ k, const float* __restrict__ v,
     float* __restrict__ o, float* __restrict__ lse,
     int B, int H, int S, float scale, int causal,
