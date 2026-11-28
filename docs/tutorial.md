@@ -190,7 +190,7 @@ discard the first run of a freshly built binary (the driver compiles its kernels
 with PyTorch only on the same machine, in the same session.
 
 `bench/box.sh <label>` runs the whole measurement of one card — a released version (`BASE`,
-default 0.3.0) against your checkout, bit for bit and in time, and against PyTorch — as the
+default 0.4.0) against your checkout, bit for bit and in time, and against PyTorch — as the
 README's numbers were measured. `bench/remote_box.sh` runs it on a rented machine from yours.
 
 ## 7. When not to use it

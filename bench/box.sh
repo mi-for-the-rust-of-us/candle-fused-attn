@@ -3,7 +3,7 @@
 # version against this checkout, on that card, in one session.
 #
 # Usage, from a clone of the repository (with its tags):
-#   [BASE=v0.3.0] [ROUNDS=6] bash bench/box.sh <label>
+#   [BASE=v0.4.0] [ROUNDS=6] bash bench/box.sh <label>
 #   1. records the machine (GPU, driver, nvcc, CPU, commit);
 #   2. builds the `compare` example of BASE (a git worktree of the tag) and of this checkout;
 #   3. the bitwise gate: both builds' outputs over bench/bitwise.py's shapes, bit for bit;
@@ -14,8 +14,8 @@
 # GPU time on an RTX 5060 Ti: ~5 min, after the two builds on the CPU.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-label="${1:?usage: [BASE=v0.3.0] [ROUNDS=6] bash bench/box.sh <label>}"
-BASE="${BASE:-v0.3.0}"  # the baseline release (FA12 measured v0.2.0)
+label="${1:?usage: [BASE=v0.4.0] [ROUNDS=6] bash bench/box.sh <label>}"
+BASE="${BASE:-v0.4.0}"  # the baseline release (FA12 measured v0.2.0, FA17 v0.3.0)
 ROUNDS="${ROUNDS:-6}"   # ab.py rounds: FA14-FA16's protocol
 out="target/box/$label"
 mkdir -p "$out"

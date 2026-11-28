@@ -129,7 +129,7 @@ use it. Its code is [`examples/tutorial.rs`](examples/tutorial.rs), which CI run
 cargo test                     # the CPU path: no GPU, no CUDA toolkit
 cargo test --features cuda     # the kernels: CUDA vs CPU within the measured band, bitwise reruns
 bash scripts/ci-local.sh       # before pushing: CI + the release's checks (--no-cuda: no GPU)
-bash bench/box.sh <label>      # one card's measurement: 0.3.0 vs this checkout, and PyTorch
+bash bench/box.sh <label>      # one card's measurement: 0.4.0 vs this checkout, and PyTorch
 ```
 
 The `cuda` feature compiles the kernels with `nvcc` at build time (the CUDA toolkit must be

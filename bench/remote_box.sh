@@ -39,7 +39,7 @@ case "$cmd" in
       echo \"box at \$(git describe --always --tags), tags: \$(git tag | tr '\n' ' ')\""
     ;;
   run)
-    envs="BASE=${BASE:-v0.3.0} ROUNDS=${ROUNDS:-6}"
+    envs="BASE=${BASE:-v0.4.0} ROUNDS=${ROUNDS:-6}"
     # cd first, on its own line: a trailing `&` backgrounds a whole `a && b && c` list, which left
     # the pid and the tail in the wrong directory on the first 5090 run.
     "${SSH[@]}" "cd $remote_dir || exit 1

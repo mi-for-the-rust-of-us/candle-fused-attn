@@ -7,7 +7,9 @@
 # its matrix does) and of publish.yml's `verify` job, then what GitHub's runners cannot run:
 #   * clippy and the tests with `--features cuda`, on both toolchains (needs the CUDA toolkit and a
 #     GPU; the GPU part is the parity and determinism tests, under a minute; `--no-cuda` skips it),
-#     and scripts/check-fmad.sh, the JIT tripwire (the toolkit only);
+#     rustdoc with `--features cuda`, and scripts/check-fmad.sh, the JIT tripwire (the toolkit
+#     only);
+#   * the doctests of bench/*.py (CONVENTIONS § Python);
 #   * `cargo publish --dry-run` (everything but the upload; skipped while Cargo.toml says
 #     `publish = false`, which cargo refuses even for a dry run).
 # Every step runs, failed or not, and a summary lists them; the exit code is 1 if any failed. Each
@@ -154,6 +156,9 @@ done
 step "rustdoc, private items" stable \
   'RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps --document-private-items'
 step "cargo-deny" stable 'cargo deny check'
+# Not in a workflow, as CONVENTIONS § Python asks: the doctests of the measurement scripts
+# (stdlib imports only at module level, so no torch needed).
+step "Python doctests, bench/" stable 'python3 -m doctest bench/compare.py bench/bitwise.py bench/ab.py'
 
 # publish.yml, job `verify` (stable): its fmt / clippy / tests / tutorial / rustdoc steps are the
 # ones above; these two are its own.
@@ -175,10 +180,13 @@ if [ "$cuda" -eq 1 ]; then
     step "clippy, CUDA path [$tc]" "$tc" 'cargo clippy --locked --all-targets --features cuda -- -D warnings'
     step "tests, CUDA path (GPU) [$tc]" "$tc" 'cargo test --locked --features cuda'
   done
+  # The docs of the cuda module, which CI's rustdoc (CPU) never builds (CLAUDE.md pre-commit 4).
+  step "rustdoc, private items, CUDA path" stable \
+    'RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps --document-private-items --features cuda'
   # No GPU needed, only the toolkit: no mul/add pair left to the driver's JIT (audit P1).
   step "JIT tripwire (ptxas --fmad)" stable 'bash scripts/check-fmad.sh'
 else
-  skip "clippy + tests, CUDA path" "--no-cuda"
+  skip "clippy + tests + rustdoc, CUDA path" "--no-cuda"
 fi
 if grep -q '^publish = false' Cargo.toml; then
   skip "publish dry run" "Cargo.toml says publish = false"

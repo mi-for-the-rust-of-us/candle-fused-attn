@@ -26,7 +26,6 @@ ignore = [
 [licenses]
 # Permissive licences only, matching the crate's own MIT OR Apache-2.0.
 allow = [
-    "0BSD",
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",
     "BSD-2-Clause",
@@ -37,18 +36,9 @@ allow = [
     "Zlib",
 ]
 confidence-threshold = 0.8
-exceptions = [
-    # MPL-2.0 is file-level copyleft: it binds changes to these crates' own
-    # files, not the code that links them, so it is compatible with shipping
-    # this crate under MIT OR Apache-2.0. Allowed per crate, not globally, so
-    # a new MPL dependency is a deliberate decision. Both arrive through
-    # `dirs` (option-ext) and `hf-hub`'s xet stack (colored).
-    { allow = ["MPL-2.0"], crate = "colored" },
-    { allow = ["MPL-2.0"], crate = "option-ext" },
-    # Mozilla's root-certificate bundle, via reqwest's rustls-platform-verifier.
-    # CDLA-Permissive-2.0 is a permissive data licence.
-    { allow = ["CDLA-Permissive-2.0"], crate = "webpki-root-certs" },
-]
+# Per-crate licence exceptions: none is needed today. An exception is added only when a
+# dependency actually requires one (cargo-deny warns about one it never matches).
+exceptions = []
 
 [bans]
 multiple-versions = "allow"
