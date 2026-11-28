@@ -25,20 +25,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   2026-10-07 audit (B1).
 - **The backward's bits no longer depend on the installed driver.** The crate ships PTX, and the
   driver compiles it at load: an unrounded multiply followed by an add may be fused into one FMA
-  by that compiler, or not. The backward had 16 such pairs per thread and tile (the forward and D
-  kernels had pairs the compiler was free to fuse later), so a driver update could change every
-  gradient bit of an unchanged build. Each is now written as the form today's compiler produces
-  (`fmaf`, `__fsub_rn`): outputs are bitwise identical to 0.4.0 on an RTX 5060 Ti, natively and in
-  the below-8.0 variant, and the speed is unchanged (training call −0.1 %, not separated; reports
-  `bench/results/2026-11-28-rtx5060ti-ab-*`). New `scripts/check-fmad.sh` (run by
-  `scripts/ci-local.sh`) fails if any such pair comes back. The determinism scope is now stated:
-  bit-identical reruns on one machine (build, driver, card), not across GPU architectures. Found by
-  the 2026-10-07 audit (P1).
-- **Empty inputs no longer panic on CUDA.** With batch or sequence 0, both entry points panicked
-  inside cudarc on CUDA and returned candle's `empty tensor for reduce` error on the CPU. Both
-  devices now give an empty output and an empty gradient, as candle's own ops do, without
-  launching a kernel; and the launchers no longer call cudarc's panicking `slice` anywhere. Found
-  by the 2026-10-07 audit (B2).
+  by that compiler, or not. The backward had 16 such pairs per thread and tile, which today's
+  compiler fuses, so a driver update could change every gradient bit of an unchanged build; the
+  forward had one more it was free to fuse later. Each is now written as the form today's
+  compiler produces (`fmaf`, `__fsub_rn`; the D kernel is spelled as nvcc already emitted it).
+  On an RTX 5060 Ti (2026-11-28): outputs bitwise identical to 0.4.0, natively and in the
+  below-8.0 variant (`bench/results/2026-11-28-rtx5060ti-bitwise-p1.md`), and the speed unchanged
+  (training call −0.1 %, not separated; `ab.py`, 6 alternated rounds,
+  `bench/results/2026-11-28-rtx5060ti-ab-step2-vs-p1.md`). New `scripts/check-fmad.sh` (run by
+  `scripts/ci-local.sh`) fails if a pair today's compiler fuses comes back. The determinism scope
+  is now stated: bit-identical reruns on one machine (build, driver, card), not across GPU
+  architectures. Found by the 2026-10-07 audit (P1).
+- **Empty inputs no longer fail.** With batch or sequence 0, `fused_attention_qkv` panicked inside
+  `cudarc` on CUDA and `fused_attention` returned `CUDA_ERROR_INVALID_VALUE`; on the CPU both
+  returned candle's `empty tensor for reduce` error. Both devices now give an empty output and an
+  empty gradient, as candle's own ops do, without launching a kernel (on CUDA, after the usual
+  `head_dim` check); and the launchers no longer call `cudarc`'s panicking `slice` anywhere.
+  Found by the 2026-10-07 audit (B2).
 
 ## [0.4.0] - 2026-10-05
 

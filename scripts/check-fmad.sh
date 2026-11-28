@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # The JIT tripwire (audit 2026-10-07, P1): the crate ships PTX, and the driver compiles it at load.
 # A PTX mul / add / sub without a rounding modifier may be fused into an FMA by that compiler, or
-# not, so a result's bits would follow the installed driver. Every such pair in the kernels is
-# pinned in the source (fmaf, __fsub_rn); this script checks that none is left: for each target,
-# the SASS of `ptxas --fmad=true` and `--fmad=false` must be identical, kernel for kernel.
+# not, so a result's bits would follow the installed driver. Every pair today's ptxas fuses is
+# pinned in the source (fmaf, __fsub_rn); this script checks that none comes back: for each
+# target, the SASS of `ptxas --fmad=true` and `--fmad=false` must be identical, kernel for kernel.
+# It cannot see a pair ptxas declines to fuse (one today, harmless: expf's final multiply by a
+# power of two, exact unless subnormal, then `psum += p` in the forward).
 #
 # Usage: scripts/check-fmad.sh   (needs nvcc, ptxas and cuobjdump on PATH; no GPU; ~1 min)
 #
@@ -18,7 +20,7 @@ done
 work=target/check-fmad
 rm -rf "$work" && mkdir -p "$work"
 
-# The SASS of one cubin, without the encodings and addresses that differ between equal programs.
+# The SASS of one cubin, without the `/*0000*/` addresses; the encodings stay (a stricter check).
 sass() { cuobjdump -sass "$1" | sed -E 's@/\*[0-9a-f]*\*/@@g; s/[[:space:]]+/ /g'; }
 
 failed=0

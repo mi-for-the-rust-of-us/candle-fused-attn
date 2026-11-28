@@ -1234,3 +1234,29 @@ take every card's numbers, with their reports under `bench/results/`.
 **Observed before registering, not part of the round.** The forward of the below-8.0 variant
 (`FATTN_SYNC_LOADS`, only built when forced on these cards) spills in 0.4.0 already: 64 bytes on
 sm_80, 48 on sm_86/89 (`ptxas -v`). P2 removes the sm_80 spill; sm_86/89 are unchanged.
+
+### FA19 — amendment (2026-11-28, before any rental)
+
+*Added after a fresh-eyes review of the branch (a reviewing agent given the code and the rules,
+not the conclusions). The registration above is unchanged; this paragraph closes two gaps in it
+and records what changed since.*
+
+- **Attributing an A100 failure.** The A100 runs v0.4.0 against step 6 and `caac4a4` against step
+  6, so a failed gate could not tell P1 from P2, and the rules above conflict there ("P1 fails:
+  stop" against "P4 fails: revert P2"). Added: on the A100, always run, before the box is
+  released, `bench/bitwise.py diff <run 1>/bitwise-base <run 2>/bitwise-base` (v0.4.0 against
+  `caac4a4`, both dumps from seeded inputs on that box): it is P1 alone on sm_80. Then: v0.4.0 =
+  `caac4a4` and `caac4a4` ≠ step 6 means P2 changes bits: P2 is reverted, the release goes on (the
+  sm_80 kernel that ships is then `caac4a4`'s, shown identical to v0.4.0 on that card); v0.4.0 ≠
+  `caac4a4` means P1 fails on sm_80: stop, as registered.
+- **The gate's evidence is committed.** Each card's `bitwise.txt` and `machine.txt` (and the A100's
+  third diff) go under `bench/results/` with the round's reports, as the 5060 Ti's now do
+  (`2026-11-28-rtx5060ti-bitwise-p1.md`; FA18's verdicts had been left in `target/`).
+- **The rental commit** is the one that ends this pre-rental pass (it fixes documentation, the
+  empty-input paths' `head_dim` check and comments; no kernel arithmetic, the SASS unchanged), not
+  `5a7d4cf`; the trainer's candle-fused-attn `rev` is moved to it before the rental.
+- **The trainer** is askesis `fa050` at `67e044b` (after `1f2528d`: candle-fused-attn and candle-mi
+  pinned by git `rev`, candle-mi at `0bf1a0f`, Rust ≥ 1.95 for candle-mi). On the box, both trainer
+  binaries are built by `build_fused_ab.sh both` before any timing (CPU-heavy: candle-kernels
+  twice); it refuses unless the two lockfiles differ only in candle-fused-attn's source.
+

@@ -82,7 +82,7 @@ fn u32_of(x: usize) -> Result<u32> {
 }
 
 /// The CUDA-side shape gate.
-fn check_head_dim(d: usize) -> Result<()> {
+pub fn check_head_dim(d: usize) -> Result<()> {
     if d == CUDA_HEAD_DIM {
         Ok(())
     } else {
@@ -292,7 +292,7 @@ pub fn cuda_of<'a>(name: &str, s: &'a Storage) -> Result<&'a CudaStorage> {
 }
 
 /// The f32 data of `st` from element `start` on, or an error naming `what` when `start` is past
-/// its end: cudarc's `slice` would panic there (`try_slice(..).unwrap()`).
+/// its end: `cudarc`'s `slice` would panic there (`try_slice(..).unwrap()`).
 pub fn tail<'a>(st: &'a CudaStorage, start: usize, what: &str) -> Result<CudaView<'a, f32>> {
     let data = st.as_cuda_slice::<f32>()?;
     data.try_slice(start..).ok_or_else(|| {

@@ -17,11 +17,12 @@
 //! On CUDA: a FlashAttention-2-style forward (online softmax, the `[seq, seq]` scores never
 //! written) and a deterministic backward in two kernels: `D = rowsum(dO ∘ O)`, then one pass per
 //! key block that adds the dQ partials in key-block order. Reruns are bit-identical on one machine
-//! (build, driver, card): the `PTX` leaves no multiply-add pairing to the driver's compiler, and
-//! across GPU architectures `expf` (`ex2.approx`) may round differently. Both kernels copy their
-//! next tiles with asynchronous loads (`cp.async`, compute capability 8.0+) while the current tile
-//! computes. On CPU: the composed reference, so every test runs anywhere. It works against STOCK
-//! candle: the `PTX` is loaded into candle's own context and launched on candle's own stream.
+//! (build, driver, card); every multiply-add pairing today's `ptxas` would fuse is fixed in the
+//! source, not left to the driver's compiler; across GPU architectures `expf` (`ex2.approx`) may
+//! round differently. Both kernels copy their next tiles with asynchronous loads (`cp.async`,
+//! compute capability 8.0+) while the current tile computes. On CPU: the composed reference, so
+//! every test runs anywhere. It works against STOCK candle: the `PTX` is loaded into candle's own
+//! context and launched on candle's own stream.
 //!
 //! # Example
 //!
@@ -106,12 +107,14 @@ pub(crate) type Dims = (usize, usize, usize, usize);
 /// - returns: `[batch, seq, heads·head_dim]` -- heads merged
 ///
 /// The backward writes one gradient shaped like `qkv`. An input with `batch` or `seq` 0 gives an
-/// empty output and an empty gradient, on both devices, as candle's own ops do.
+/// empty output and an empty gradient, on both devices, as candle's own ops do (on CUDA, after
+/// the same `head_dim` check).
 ///
 /// # Errors
 ///
 /// On a dtype other than f32, zero `heads` or a last dimension not divisible by `3·heads`, or
-/// (CUDA) a head dimension other than [`CUDA_HEAD_DIM`].
+/// (CUDA) a head dimension other than [`CUDA_HEAD_DIM`], or a GPU allowing less shared memory
+/// per block than the kernels need (compute capability 7.5, Turing).
 pub fn fused_attention_qkv(qkv: &Tensor, heads: usize, scale: f32, causal: bool) -> Result<Tensor> {
     let l = qkv.layout();
     let aligned = l.start_offset().is_multiple_of(4)
@@ -142,12 +145,13 @@ pub fn fused_attention_qkv(qkv: &Tensor, heads: usize, scale: f32, causal: bool)
 ///   free
 ///
 /// An input with `batch`, `heads` or `seq` 0 gives an empty output and empty gradients, on both
-/// devices, as candle's own ops do.
+/// devices, as candle's own ops do (on CUDA, after the same `head_dim` check).
 ///
 /// # Errors
 ///
 /// On a dtype other than f32, mismatched shapes or devices, or (CUDA) a head dimension other than
-/// [`CUDA_HEAD_DIM`].
+/// [`CUDA_HEAD_DIM`], or a GPU allowing less shared memory per block than the kernels need
+/// (compute capability 7.5, Turing).
 pub fn fused_attention(
     q: &Tensor,
     k: &Tensor,
@@ -328,29 +332,23 @@ const fn no_rows((b, h, s, _): Dims) -> bool {
     b == 0 || h == 0 || s == 0
 }
 
-/// The CPU output of an input with [`no_rows`]: empty, as candle's own ops give; `L` is kept
-/// (empty) so the backward finds it.
-fn empty_cpu(
-    slot: &Mutex<Option<Tensor>>,
-    (b, h, s, _): Dims,
-    shape: Shape,
-) -> Result<(CpuStorage, Shape)> {
-    save(slot, Tensor::zeros((b, h, s), DType::F32, &Device::Cpu)?)?;
-    Ok((CpuStorage::F32(Vec::new()), shape))
+/// The CPU output of an input with [`no_rows`]: empty, as candle's own ops give. Nothing is saved
+/// for the backward, which returns empty gradients before it would read `L`.
+const fn empty_cpu(shape: Shape) -> (CpuStorage, Shape) {
+    (CpuStorage::F32(Vec::new()), shape)
 }
 
 /// The CUDA output of an input with [`no_rows`]: empty, allocated by candle (which handles a
-/// zero-sized allocation), no kernel launched; `L` is kept (empty) for the backward.
+/// zero-sized allocation), no kernel launched, after the same `head_dim` check as a launch.
+/// Nothing is saved for the backward, which returns empty gradients before it would read `L`.
 #[cfg(feature = "cuda")]
 fn empty_cuda(
-    slot: &Mutex<Option<Tensor>>,
     dev: &candle_core::CudaDevice,
-    (b, h, s, _): Dims,
+    (_, _, _, d): Dims,
     shape: Shape,
 ) -> Result<(candle_core::CudaStorage, Shape)> {
     use candle_core::backend::BackendDevice;
-    let l = Tensor::zeros((b, h, s), DType::F32, &Device::Cuda(dev.clone()))?;
-    save(slot, l)?;
+    cuda::check_head_dim(d)?;
     Ok((dev.zeros_impl(&shape, DType::F32)?, shape))
 }
 
@@ -447,7 +445,7 @@ impl CustomOp3 for FusedAttention {
         let dims = check_shapes(l1, l2, l3)?;
         let (b, h, s, d) = dims;
         if no_rows(dims) {
-            return empty_cpu(&self.lse, dims, Shape::from((b, s, h, d)));
+            return Ok(empty_cpu(Shape::from((b, s, h, d))));
         }
         let (q, k, v) = (
             gather_cpu(s1, l1.start_offset(), dims, bhs_strides(l1)?)?,
@@ -473,7 +471,7 @@ impl CustomOp3 for FusedAttention {
         let dims = check_shapes(l1, l2, l3)?;
         let (b, h, s, d) = dims;
         if no_rows(dims) {
-            return empty_cuda(&self.lse, s1.device(), dims, Shape::from((b, s, h, d)));
+            return empty_cuda(s1.device(), dims, Shape::from((b, s, h, d)));
         }
         if ![l1, l2, l3].iter().all(|l| float4_aligned(l)) {
             return Err(Error::Msg(
@@ -562,7 +560,7 @@ impl CustomOp1 for FusedAttentionQkv {
         let (dims, strides, [oq, ok, ov]) = qkv_geometry(layout, self.heads)?;
         let (b, h, s, d) = dims;
         if no_rows(dims) {
-            return empty_cpu(&self.lse, dims, Shape::from((b, s, h * d)));
+            return Ok(empty_cpu(Shape::from((b, s, h * d))));
         }
         let start = layout.start_offset();
         let (q, k, v) = (
@@ -585,7 +583,7 @@ impl CustomOp1 for FusedAttentionQkv {
         let (dims, strides, [oq, ok, ov]) = qkv_geometry(layout, self.heads)?;
         let (b, h, s, d) = dims;
         if no_rows(dims) {
-            return empty_cuda(&self.lse, st.device(), dims, Shape::from((b, s, h * d)));
+            return empty_cuda(st.device(), dims, Shape::from((b, s, h * d)));
         }
         if !layout.start_offset().is_multiple_of(4) || strides.iter().any(|s| !s.is_multiple_of(4))
         {

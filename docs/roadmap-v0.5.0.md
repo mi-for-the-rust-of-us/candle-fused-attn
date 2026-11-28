@@ -72,6 +72,10 @@ A/B on the local RTX 5060 Ti before the next step starts.
    A100's forward gains beyond the rounds' spread, bitwise identical. *Done when* the reports are
    under `bench/results/`, and the README, RESULTS.md and the CHANGELOG cite them.
 8. **The release**, from `main` after the merge: `CLAUDE.md` § *Releasing*, rc rehearsal included.
+   Before tagging, delete the `v0.5.0` branch, locally and on `origin`: a branch and a tag with the
+   same name make `git push origin v0.5.0` ambiguous (found by the pre-rental review). If FA19
+   keeps P2, its CHANGELOG bullet (*Changed*, citing the A100 report) is written with step 7's
+   results.
 
 **Left for later** (the audit's § 6 and the ROADMAP's candidates): P3–P4 beyond P1's tripwire,
 the convention cleanups (A1, A2, A5…), P5–P7 and D1's claim hygiene, the A100 and larger-tile
@@ -89,6 +93,7 @@ levers, the L2 question.
 | 3 | P1: nothing left to the JIT | `e4d67a3`, [FA18](devlog.md#fa18--nothing-left-to-the-drivers-jit-v050-step-3) | done on the 5060 Ti — tripwire green (4 targets × 2 variants, fails on v0.4.0); bitwise identical to v0.4.0 native and below-8.0; training call −0.1 % (not separated); sm_80–89 bits to step 7 |
 | 4 | B2: no panic on empty inputs | `29b94fc` | done — empty output and gradient on CPU and CUDA, as candle's ops (chosen over an error: candle's convention, defined, autograd-consistent); `try_slice` everywhere; tests `cpu_` / `cuda_empty_inputs_give_empty_outputs` |
 | 5 | quick fixes: P8, E1, E2, A4, `homepage` | `caac4a4` | done — `box.sh` / `remote_box.sh` default `BASE=v0.4.0`; `ci-local.sh` runs rustdoc `--features cuda` and the `bench/*.py` doctests; `cargo deny check` without a single warning; the four allowances dropped (checked with `#![expect]` on 1.94 and stable, with and without `cuda`); `homepage` gone |
-| 6 | P2: `__launch_bounds__(NT, 2)` on the forward | this step's commit, [FA19](devlog.md#fa19--v050-on-four-rented-cards-and-p2-on-the-a100) | code done, **sm_80 only** — (NT, 2) on every target changed the forward on sm_86/89/120a too (122/114 → 128 registers, no occupancy reason), so restricted (`FW_BOUNDS`): sm_86/89/120a modules identical to step 5, sm_80 forward 80 → 128 registers, no spill, FP counts unchanged; kept only if the A100 says so (step 7) |
+| 6 | P2: `__launch_bounds__(NT, 2)` on the forward | `5a7d4cf`, [FA19](devlog.md#fa19--v050-on-four-rented-cards-and-p2-on-the-a100) | code done, **sm_80 only** — (NT, 2) on every target changed the forward on sm_86/89/120a too (122/114 → 128 registers, no occupancy reason), so restricted (`FW_BOUNDS`): sm_86/89/120a modules identical to step 5, sm_80 forward 80 → 128 registers, no spill, FP counts unchanged; kept only if the A100 says so (step 7) |
+| 6b | fresh-eyes review before the rental | this commit, FA19 amendment | done — 8 findings and 10 nits checked one by one and fixed: FA19 amended (A100 attribution of a failed gate, `bitwise.txt` committed per card, the trainer at `fa050` `67e044b`), the 5060 Ti bitwise verdicts committed, the tripwire's claim narrowed (one harmless pair ptxas declines to fuse), CHANGELOG corrected, `# Errors` completed, `head_dim` checked on the empty CUDA path; no kernel arithmetic changed (PTX byte-identical) |
 | 7 | the rental round | [FA19](devlog.md#fa19--v050-on-four-rented-cards-and-p2-on-the-a100) (registered) | next — trainer in: candle fork `patched-0.11.1-r1` (`53af69e1`, PCfVW/candle), askesis `fa050` `1f2528d` |
 | 8 | release 0.5.0 | — | — |

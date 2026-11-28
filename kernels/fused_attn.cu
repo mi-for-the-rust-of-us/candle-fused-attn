@@ -310,7 +310,7 @@ extern "C" __global__ void __launch_bounds__(NT) fattn_bwd_f32_d64(
           // DETERMINISM: s * scale - li as ONE fma, pinned: written `s * scale - li`, the PTX
           // keeps an unrounded mul and sub, which the driver's JIT may fuse or not, so the
           // gradients' bits would follow the installed driver. fmaf is what ptxas does today.
-          // REFERENCE: softmax.h `scale_apply_exp2` (FlashAttention-2, as vendored in
+          // REFERENCE: softmax.h `scale_apply_exp2` (FlashAttention-2, as vendored in candle 0.11's
           // candle-flash-attn) -- leaves `x * scale - max_scaled` to the compiler; PyTorch pins
           // its product with __fmul_rn (UNFUSE_FMA, pytorch#121558). Here the fused form is kept.
           Ps[il * LD + jl] = live ? expf(fmaf(s[r][jj], scale, -li)) : 0.0f;
@@ -456,9 +456,10 @@ extern "C" __global__ void __launch_bounds__(NT) fattn_bwd_f32_d64(
 // Launch bounds (FW_BOUNDS): on sm_80, (NT, 2): at most 128 registers per thread, so two blocks
 // fit the 65,536-register file. ptxas cannot see dynamic shared memory: without the minimum it
 // sized the sm_80 forward for an occupancy the 68 KB block cannot reach, and gave it 80 registers
-// (114-122 elsewhere; 2026-10-07 audit, P2). Elsewhere (NT) as before: the 100 KB cards fit one
+// (114-122 elsewhere; 2026-10-07 audit, P2). Elsewhere (NT), as before: the 100 KB cards fit one
 // block per SM whatever the bound, and there (NT, 2) only raised ptxas's register budget to 128,
 // with no occupancy behind it (checked 2026-11-28: the forward's SASS changed on sm_86/89/120a).
+// The other targets (sm_70, sm_87, sm_90 and up) keep (NT) too: unmeasured, not shown to gain.
 // REFERENCE: kernel_forward.h (PyTorch v2.10, mem_eff_attention) -- `__launch_bounds__(kNumThreads,
 // kMinBlocksPerSm)`, the minimum derived from the warps per SM it aims for; here two blocks of 8
 // warps, the A100's real occupancy for this block.
@@ -486,7 +487,7 @@ __device__ __forceinline__ float row_sum16(float x) {
 #if __CUDA_ARCH__ == 800
 #define FW_BOUNDS __launch_bounds__(NT, 2)  // two 68 KB blocks per SM (164 KB): the A100
 #else
-#define FW_BOUNDS __launch_bounds__(NT)  // one block per SM on the 100 KB cards
+#define FW_BOUNDS __launch_bounds__(NT)  // as before 0.5.0: every other target
 #endif
 
 extern "C" __global__ void FW_BOUNDS fattn_fwd_f32_d64(
@@ -572,7 +573,7 @@ extern "C" __global__ void FW_BOUNDS fattn_fwd_f32_d64(
         // it with the `s * scale` above: the product and the difference each round once, as
         // ptxas does today. Pinned here and not on the product: __fmul_rn there changes how
         // nvcc lowers the masked select, and sm_80-89 then spill (checked with ptxas -v).
-        // REFERENCE: softmax.h `scale_apply_exp2` (FlashAttention-2, as vendored in
+        // REFERENCE: softmax.h `scale_apply_exp2` (FlashAttention-2, as vendored in candle 0.11's
         // candle-flash-attn) -- the same `x * scale - max` left to the compiler; PyTorch pins it
         // (UNFUSE_FMA, pytorch#121558). Here the unfused form is kept, as today.
         const float p = m_new == -INFINITY ? 0.0f : expf(__fsub_rn(s[r][jj], m_new));

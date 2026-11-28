@@ -58,6 +58,14 @@ cards and the canvas training step. Plan, done criteria and status:
   temporary `expect`; first commit after the 0.5.0 tag, so 0.6.0 ships with it. Check every file
   on 1.94 and stable, with and without `--features cuda` (some lints fire on one only).
 
+- **A static contraction check, then the last pair pinned.** `scripts/check-fmad.sh` compares
+  `ptxas --fmad=true` with `--fmad=false`, so it sees only the pairs today's ptxas fuses. Add a
+  PTX check: no unrounded `mul.f32` whose result feeds an unrounded `add` / `sub`. It will flag
+  the one left today (found by the pre-0.5.0 review): `expf`'s final multiply by a power of two,
+  then `psum += p` in the forward, harmless (the product is exact unless `p` is subnormal); pin
+  it (`__fadd_rn`), check the SASS and the bits are unchanged, and the README can then say "no
+  pair left" without qualification.
+
 ## Next: candidates (not yet chosen)
 
 - **The A100 (and datacenter cards), in two steps.** First, *why* it is slower: a profile with

@@ -130,9 +130,9 @@ the measured band is a real difference, worth investigating before training on i
 ## 4. Check determinism
 
 The CUDA backward is bit-reproducible: the key blocks add their dQ contributions in a fixed order,
-with no atomics, and every multiply-add pairing is fixed in the source rather than left to the
-driver's compiler. The guarantee is per machine (build, driver, card): another GPU architecture
-may round `expf` differently. Check it the only way that counts, bit for bit:
+with no atomics, and every multiply-add pairing today's compiler would fuse is fixed in the source
+rather than left to the driver's. The guarantee is per machine (build, driver, card): another GPU
+architecture may round `expf` differently. Check it the only way that counts, bit for bit:
 
 ```rust
 let again = qkv_gradient(&qkv_var, &weights, heads, true)?;
