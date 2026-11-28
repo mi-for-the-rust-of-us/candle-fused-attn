@@ -17,7 +17,8 @@ loss head. SDPA is PyTorch's fp32 `scaled_dot_product_attention` (memory-efficie
 
 | date | crate | forward | fwd + bwd | SDPA forward | SDPA fwd + bwd | report |
 |---|---|--:|--:|--:|--:|---|
-| 2026-10-05 | **0.4.0** (`7cb1cd8`) | **0.781** | **3.733** | 0.903 | 4.621 | [compare](bench/results/2026-10-05-rtx5060ti-compare-v0.4.md) |
+| 2026-11-28 | **0.5.0** (`822f587`, the kernels of `e468259`) | **0.780** | **3.738** | 0.955 | 4.606 | [compare](bench/results/2026-11-28-rtx5060ti-compare-v0.5.md) |
+| 2026-10-05 | 0.4.0 (`7cb1cd8`) | 0.781 | 3.733 | 0.903 | 4.621 | [compare](bench/results/2026-10-05-rtx5060ti-compare-v0.4.md) |
 | 2026-10-04 | 0.3.0 (`32f5ec2`) | 0.895 | 3.982 | 0.978 | 4.963 | [compare](bench/results/2026-10-04-rtx5060ti-compare-v0.3.md) |
 | 2026-10-04 | 0.3.0-dev, async forward loads (`aef44b9`) | 0.859 | 4.518 | 0.964 | 5.021 | [compare](bench/results/2026-10-04-rtx5060ti-compare-l1.md) |
 | 2026-10-04 | 0.2.0 (baseline) | 1.387 | 4.874 | 0.949 | 4.708 | [compare](bench/results/2026-10-04-rtx5060ti-compare-v0.2-baseline.md) |
@@ -27,6 +28,7 @@ Version against version, alternated in one session ([`bench/ab.py`](bench/ab.py)
 
 | date | change | forward kernel | backward kernel | training call | report |
 |---|---|--:|--:|--:|---|
+| 2026-11-28 | 0.4.0 → 0.5.0 (`822f587`), two runs, desktop GPU: not separated | −3.3 / +3.7 %* | +1.3 / −0.5 % | +3.8 / +1.4 % | [A/B](bench/results/2026-11-28-rtx5060ti-ab-v0.4.0-vs-v0.5.md), [bitwise](bench/results/2026-11-28-rtx5060ti-bitwise-v0.5.md) |
 | 2026-11-28 | 0.4.0 → 0.5.0 step 3 (P1: nothing left to the driver's JIT; candle-core 0.11.1) | −1.3 %* | −0.4 % | +1.7 % | [A/B](bench/results/2026-11-28-rtx5060ti-ab-v0.4.0-vs-p1.md), [bitwise](bench/results/2026-11-28-rtx5060ti-bitwise-p1.md) |
 | 2026-10-05 | **0.3.0 → 0.4.0** | +0.0 % | **−6.9 %** | **−1.7 %** | [A/B](bench/results/2026-10-05-rtx5060ti-ab-v0.3.0-vs-v0.4.md) |
 | 2026-10-05 | backward: dV half skips the dS wait (**rejected**) | +0.1 % | +1.4 % | +0.3 % | [A/B](bench/results/2026-10-05-rtx5060ti-ab-fa14-vs-fa16-rejected.md) |
@@ -37,7 +39,7 @@ Version against version, alternated in one session ([`bench/ab.py`](bench/ab.py)
 | 2026-10-04 | async, double-buffered backward loads | −0.1 % | **−14.3 %** | **−7.2 %** | [A/B](bench/results/2026-10-04-rtx5060ti-ab-l1-vs-fa9.md) |
 | 2026-10-04 | async forward loads | **−42.6 %** | +0.3 % | **−9.7 %** | [A/B](bench/results/2026-10-04-rtx5060ti-ab-v0.2-vs-l1.md) |
 
-\* The forward kernel's PTX is byte-identical in both builds; overlapping rounds (context, not code). In the step-3 row, the forward's SASS is unchanged (FA18) and the rounds overlap: not separated.
+\* The forward kernel's PTX is byte-identical in both builds; overlapping rounds (context, not code). In the two 2026-11-28 rows, the forward's SASS is unchanged (FA18) and the rounds overlap: not separated.
 
 ### RTX 5090
 
@@ -65,7 +67,7 @@ backward −8.9 %; training call −12.8 % ([A/B](bench/results/2026-10-04-rtx50
 | 2026-10-04 | 0.3.0 (`32f5ec2`) | 0.254 | 1.200 | 0.334 | 1.559 | [compare](bench/results/2026-10-04-rtx4090-compare-v0.3.md) |
 
 0.4.0 → 0.5.0, alternated, bit-identical: forward kernel +0.1 %, backward +0.5 %, the D kernel +4.9 %
-(3.3 µs; its SASS differs in register numbers only, not separated from candle's changes: devlog FA19), training
+(3.3 µs; its SASS differs in register numbers only; on the 5060 Ti the same jump comes with candle 0.11.1 alone: devlog FA19), training
 call +1.2 % ([A/B](bench/results/2026-11-28-rtx4090-ab-v0.4.0-vs-v0.5.md), [bitwise](bench/results/2026-11-28-rtx4090-bitwise-v0.5.md)).
 0.3.0 → 0.4.0, alternated (a different box, capped at 350 W): backward kernel −5.6 %, forward +0.0 %,
 training call −2.3 % ([A/B](bench/results/2026-10-05-rtx4090-ab-v0.3.0-vs-v0.4.md)).

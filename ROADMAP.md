@@ -66,6 +66,23 @@ cards and the canvas training step. Plan, done criteria and status:
   it (`__fadd_rn`), check the SASS and the bits are unchanged, and the README can then say "no
   pair left" without qualification.
 
+- **candle 0.11.1's elementwise regression, reported upstream.** In 0.11.0 → 0.11.1, inside our
+  training call, `badd` / `bmul` went +19 / +25 % on an RTX 3090, +5 / +14 % on a 4090, +8 / +7 %
+  on a 5060 Ti (devlog FA19; `fast_sum` −28 to −38 % everywhere, the 5090 and A100 net faster). A
+  minimal reproduction (the two ops alone at our shapes, 0.11.0 against 0.11.1, alternated, nsys
+  kernel time), the candle commit that moved them if it can be found, then an issue on
+  huggingface/candle. Our D kernel's +10 % after candle 0.11.1's kernels (code unchanged, FA19)
+  goes in the same note if the reproduction explains it.
+
+- **The D kernel's control on a 4090 or an A100.** FA19 separated it on the 5060 Ti only (candle
+  alone). On the next rental: v0.4.0's kernels built against candle 0.11.1, alternated with 0.5.0,
+  so that only our code differs.
+
+- **A network check in `bench/remote_box.sh send`**, before anything is built: a padded request
+  to crates.io (a 3 kB header), failing fast on a path-MTU black hole (FA19's first 5090: cargo's
+  TLS handshake never completed, two runs lost); and the box's direct address as the documented
+  fallback when vast's ssh proxy refuses the key (FA19's 4090).
+
 ## Next: candidates (not yet chosen)
 
 - **The A100 (and datacenter cards), in two steps.** First, *why* it is slower: a profile with

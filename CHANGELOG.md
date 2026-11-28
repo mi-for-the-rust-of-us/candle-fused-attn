@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `deny.toml` no longer ignores them). The `cudarc` under the launches is unchanged (0.19.10).
   candle 0.11.1's own kernels move a whole training call by card, while this crate's do not
   (alternated against 0.4.0, 2026-11-28): −1.5 % on an A100, −1.4 % on an RTX 5090, +1.2 % on a
-  4090, +3.9 % on a 3090 (its elementwise `badd`/`bmul` slower there; reports
+  4090, +1.7 % on a 5060 Ti, +3.9 % on a 3090 (its elementwise `badd`/`bmul` slower there; reports
   `bench/results/2026-11-28-*-ab-v0.4.0-vs-v0.5.md`, devlog FA19).
 - **The A100's forward is compiled for two blocks per SM** (`__launch_bounds__(NT, 2)`, on sm_80
   only): ptxas gives it 128 registers instead of 80, and the forward kernel is 1.3 % faster on an

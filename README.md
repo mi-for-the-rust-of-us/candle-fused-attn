@@ -63,16 +63,15 @@ backward, single-head).
 ## Measured
 
 Kernel time per call, in **milliseconds**, at the canvas trainer's shape (b 64 · h 6 · s 240 ·
-d 64, non-causal), 2026-11-28 (the RTX 5060 Ti: 0.4.0, 2026-10-05); lower is better, **bold** =
-fastest. PyTorch SDPA is its fp32 `scaled_dot_product_attention` (memory-efficient backend, 3xTF32
-on tensor cores), measured in the same session. Each card is one rented box, the 5090 capped at
-450 W and the A100 at 300 W: compare within a table, not across dates. Every number and its report:
+d 64, non-causal), 2026-11-28; lower is better, **bold** = fastest. PyTorch SDPA is its fp32 `scaled_dot_product_attention` (memory-efficient backend, 3xTF32
+on tensor cores), measured in the same session. Each card is one box (the 5060 Ti local, the
+others rented; the 5090 capped at 450 W and the A100 at 300 W): compare within a table, not across dates. Every number and its report:
 [RESULTS.md](RESULTS.md).
 
 | ![RTX 5060 Ti](https://img.shields.io/badge/RTX_5060_Ti-76B900?logo=nvidia&logoColor=white) | forward | forward + backward |
 |---|--:|--:|
-| **candle-fused-attn** 0.4.0 | **0.781** | **3.733** |
-| PyTorch SDPA | 0.903 | 4.621 |
+| **candle-fused-attn** 0.5.0 | **0.780** | **3.738** |
+| PyTorch SDPA | 0.955 | 4.606 |
 
 | ![RTX 4090](https://img.shields.io/badge/RTX_4090-76B900?logo=nvidia&logoColor=white) | forward | forward + backward |
 |---|--:|--:|

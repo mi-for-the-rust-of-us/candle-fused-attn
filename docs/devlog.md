@@ -1328,3 +1328,28 @@ full-size packets (a path-MTU black hole: cargo's TLS handshake to crates.io nev
 **Decision.** P1 holds on every card, P2 is kept: 0.5.0 goes to its release (plan step 8) with the
 kernels of `e468259`.
 
+### FA19 — the RTX 5060 Ti, and the D kernel separated (2026-11-28, after the round)
+
+*Added after the result above was committed (`822f587`), so that the README's five tables are all
+0.5.0. Not a registered prediction.* `bench/box.sh rtx5060ti-050` on the local machine (RTX 5060
+Ti, 180 W, driver 610.88, CUDA 13.1, torch 2.10.0; Ryzen 9 5950X), 17:06–17:11 UTC, BASE v0.4.0
+against `822f587` (the kernels of `e468259`).
+
+- **Gate:** bitwise identical to v0.4.0, 24 of 24 outputs; the CUDA tests pass.
+- **Against PyTorch's SDPA:** ours 0.780 / 3.738 ms (forward / fwd + bwd) against 0.955 / 4.606,
+  1.22× / 1.23×, rounds tight; October's 0.4.0 figures were 0.781 / 3.733.
+- **The A/B is noise:** the desktop GPU drives the display, and two runs of `ab.py` on the same
+  builds disagree: training call +3.8 %, then +1.4 % (not separated, one round at 5.606 ms); forward
+  −3.3 %, then +3.7 %, its rounds jumping between 0.780 and 0.85 ms in both builds. They add
+  nothing to FA18's A/Bs, taken this morning on a quiet machine.
+- **The D kernel, separated on this card.** FA18's two A/Bs hold the control the rental lacked:
+  v0.4.0 → P1 (candle 0.11.0 → 0.11.1, and P1) puts the D kernel at 117.3 → 129.0 µs, +10.0 %; step 2
+  → P1 (both candle 0.11.1, only P1's register renaming in D between them) at 128.9 → 128.8 µs.
+  Today's two runs read +10.0 % and +10.3 % again. **On the 5060 Ti the D kernel's jump comes with
+  candle 0.11.1 alone**, not with our code. The 4090's +4.9 % and the A100's +3.1 % follow the same
+  pattern (in the A100's P2 run, same candle on both sides, +0.1 %), but on those cards the
+  control was not run.
+
+Reports: `2026-11-28-rtx5060ti-{bitwise,compare,ab-v0.4.0-vs}-v0.5.md` (the A/B report holds
+both runs).
+
