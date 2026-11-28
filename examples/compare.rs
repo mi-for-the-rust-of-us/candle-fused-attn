@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-#![allow(
+#![expect(
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
@@ -8,9 +8,9 @@
     clippy::cast_precision_loss
 )]
 // EXPLICIT: a benchmark driven by `bench/compare.py` — a panic is the failure report.
-#![allow(unsafe_code)]
+#![expect(unsafe_code)]
 // EXPLICIT: two driver calls, `cuProfilerStart` / `cuProfilerStop`, bracket the nsys capture.
-#![allow(clippy::many_single_char_names)]
+#![expect(clippy::many_single_char_names)]
 // EXPLICIT: `b, s, h, d` and `q, k, v, o` are the attention papers' notation, as in the library.
 
 //! The candle half of `bench/compare.py` (which holds the method, the `PyTorch` half and the

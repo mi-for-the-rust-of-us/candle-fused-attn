@@ -52,13 +52,6 @@ computes dK, dV and a dQ partial in one pass, the dQ partials added in key-block
 
 ## Right after 0.5.0 (chosen 2026-11-28)
 
-- **File-level lint allowances in `tests/` and `examples/` as `#![expect(...)]`**, so an
-  allowance nobody triggers any more fails the build by itself instead of waiting for an audit
-  (the 2026-10-07 audit's A4 suggestion; stable since 1.81, inside the MSRV). It changes
-  CONVENTIONS § *Test-module lint allowances*, which today asks for `allow` checked by a
-  temporary `expect`; first commit after the 0.5.0 tag, so 0.6.0 ships with it. Check every file
-  on 1.94 and stable, with and without `--features cuda` (some lints fire on one only).
-
 - **A static contraction check, then the last pair pinned.** `scripts/check-fmad.sh` compares
   `ptxas --fmad=true` with `--fmad=false`, so it sees only the pairs today's ptxas fuses. Add a
   PTX check: no unrounded `mul.f32` whose result feeds an unrounded `add` / `sub`. It will flag

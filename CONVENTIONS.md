@@ -350,10 +350,16 @@ hypomnesis), because candle-core 0.11.1 does not build below it.
 
 ### Test-Module Lint Allowances
 
-A test file or `#[cfg(test)] mod tests` carries an `#[allow]` only for the lints its own code
-triggers, each with its `// EXPLICIT:` reason — no blanket preamble. To check one, temporarily
-change `#[allow]` to `#[expect]`: the compiler then reports any expectation that is
-unfulfilled. Do it on the MSRV toolchain too; some lints fire on only one.
+A test file, an example or a `#[cfg(test)] mod tests` silences only the lints its own code
+triggers, each with its `// EXPLICIT:` reason — no blanket preamble — and does it with
+`#[expect]`, not `#[allow]` (stable since 1.81): an expectation nobody triggers any more fails
+the build (`unfulfilled_lint_expectations`, denied by `-D warnings`), so a stale allowance cannot
+outlive its reason. A lint that fires in only some configurations takes
+`#[cfg_attr(<that configuration>, expect(...))]`; check every change on the MSRV and stable,
+with and without `--features cuda` (`scripts/ci-local.sh` does). Not in scope: `#[allow]` on
+generated code (`mod ptx` in `src/cuda.rs`), which guards against the generator, not our code.
+Since 2026-11-28 (after 0.5.0); until then this section asked for `#[allow]` checked by a
+temporary `#[expect]`.
 
 ---
 

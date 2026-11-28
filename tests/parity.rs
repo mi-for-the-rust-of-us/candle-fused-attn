@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-#![allow(clippy::unwrap_used)]
+#![expect(clippy::unwrap_used)]
 // EXPLICIT: tests — a panic is the failure report.
-#![allow(
+#![expect(
     clippy::many_single_char_names,
     clippy::as_conversions,
     clippy::cast_precision_loss,
