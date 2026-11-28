@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `bench/box.sh` and `bench/remote_box.sh` measure against `BASE=v0.5.0` by default.
+
 ## [0.5.0] - 2026-11-28
 
 **A dependency release that also closes the 2026-10-07 audit's High findings**, measured on five
