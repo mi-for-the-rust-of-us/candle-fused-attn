@@ -28,10 +28,10 @@ Before every commit, run and fix any issues from:
 5. Update `CHANGELOG.md`: a bullet under `## [Unreleased]` for any user-visible change, in the
    [Keep a Changelog](https://keepachangelog.com/) categories (Added, Changed, Fixed, Removed)
 
-`scripts/ci-local.sh` runs all of this, on both toolchains (MSRV 1.88 and stable), plus everything
+`scripts/ci-local.sh` runs all of this, on both toolchains (MSRV 1.94 and stable), plus everything
 the CI and the release's `verify` job run — see [Releasing](#releasing). The MSRV run is not
-optional: clippy 1.88 and stable do not lint identically (on 2026-10-03, 1.88 alone flagged
-`float_cmp` in the tests and `similar_names` in an example).
+optional: the MSRV's clippy and stable's do not lint identically (on 2026-10-03, 1.88, then the
+MSRV, alone flagged `float_cmp` in the tests and `similar_names` in an example).
 
 ## Kernel Changes and Claims
 
@@ -55,7 +55,7 @@ caught a script committed without its executable bit, which would have failed th
 
 1. **Verify green first, before touching any version string**: `scripts/ci-local.sh` (see
    [Shell Environment](#shell-environment) for how to start it). It runs every command of `ci.yml`
-   and of `publish.yml`'s `verify` job, verbatim, on 1.88 and stable, plus clippy and the tests with
+   and of `publish.yml`'s `verify` job, verbatim, on 1.94 and stable, plus clippy and the tests with
    `--features cuda` (local GPU). It refuses to run if a workflow has a command it does not have,
    or if a `scripts/*.sh` is not executable in git. If a kernel changed since the last release,
    also refresh the reports the README cites (`bench/compare.py`, see above).

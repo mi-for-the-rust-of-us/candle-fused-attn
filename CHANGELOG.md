@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **MSRV 1.88 → 1.94, and candle-core 0.11.1** (`candle-core = "0.11.1"`). candle-core 0.11.1
+  needs Rust 1.94 on x86_64 without declaring a `rust-version`, so a fresh resolve of 0.4.0 below
+  1.94 already failed inside candle: the MSRV now says so. It also takes `zip` 9, which clears the
+  eight RustSec advisories against `zip` 8.6.0 (none was reachable from this crate or from candle;
+  `deny.toml` no longer ignores them). The `cudarc` under the launches is unchanged (0.19.10).
+
 ## [0.4.0] - 2026-10-05
 
 **Measured on five cards** (RTX 5060 Ti, 3090, 4090, 5090 and a first A100), 0.3.0 against 0.4.0

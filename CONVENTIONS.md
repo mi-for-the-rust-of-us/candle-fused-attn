@@ -345,7 +345,8 @@ Adding a use requires updating this table.
 not break the MSRV build: `#![deny(warnings)]` implies `deny(unknown_lints)`, and the MSRV
 toolchain's clippy may not know lint names added later. Nothing to do when adding a new
 `#[allow]`; if the MSRV is bumped, the guard stays as long as the MSRV trails the development
-toolchain. The MSRV is 1.88, the organisation's leaf-library MSRV (anamnesis, hypomnesis).
+toolchain. The MSRV is 1.94, above the organisation's leaf-library MSRV (1.88: anamnesis,
+hypomnesis), because candle-core 0.11.1 does not build below it.
 
 ### Test-Module Lint Allowances
 

@@ -3,7 +3,7 @@
 #
 # Usage: scripts/ci-local.sh [--no-cuda]
 #
-# Runs, verbatim, every command of .github/workflows/ci.yml (on the MSRV, 1.88, and on stable, as
+# Runs, verbatim, every command of .github/workflows/ci.yml (on the MSRV, 1.94, and on stable, as
 # its matrix does) and of publish.yml's `verify` job, then what GitHub's runners cannot run:
 #   * clippy and the tests with `--features cuda`, on both toolchains (needs the CUDA toolkit and a
 #     GPU; the GPU part is the parity and determinism tests, under a minute; `--no-cuda` skips it);
@@ -138,8 +138,8 @@ skip() {
   printf '[--] %-52s SKIP (%s)\n' "$1" "$2"
 }
 
-# ci.yml, job `check`, matrix MSRV (1.88) and stable.
-for tc in 1.88 stable; do
+# ci.yml, job `check`, matrix MSRV (1.94) and stable.
+for tc in 1.94 stable; do
   step "fmt [$tc]" "$tc" 'cargo fmt --check'
   step "clippy, CPU path [$tc]" "$tc" 'cargo clippy --locked --all-targets -- -D warnings'
   step "tests, CPU path [$tc]" "$tc" 'cargo test --locked'
@@ -170,7 +170,7 @@ step "package" stable "cargo package --locked $allow_dirty"
 
 # What GitHub's runners cannot run.
 if [ "$cuda" -eq 1 ]; then
-  for tc in 1.88 stable; do
+  for tc in 1.94 stable; do
     step "clippy, CUDA path [$tc]" "$tc" 'cargo clippy --locked --all-targets --features cuda -- -D warnings'
     step "tests, CUDA path (GPU) [$tc]" "$tc" 'cargo test --locked --features cuda'
   done

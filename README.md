@@ -3,7 +3,7 @@
 [![CI](https://github.com/mi-for-the-rust-of-us/candle-fused-attn/actions/workflows/ci.yml/badge.svg)](https://github.com/mi-for-the-rust-of-us/candle-fused-attn/actions/workflows/ci.yml)
 [![crates.io](https://img.shields.io/crates/v/candle-fused-attn.svg)](https://crates.io/crates/candle-fused-attn)
 [![docs.rs](https://docs.rs/candle-fused-attn/badge.svg)](https://docs.rs/candle-fused-attn)
-[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue.svg)](https://www.rust-lang.org)
+[![MSRV](https://img.shields.io/badge/MSRV-1.94-blue.svg)](https://www.rust-lang.org)
 [![license](https://img.shields.io/crates/l/candle-fused-attn.svg)](https://github.com/mi-for-the-rust-of-us/candle-fused-attn#license)
 [![unsafe: deny](https://img.shields.io/badge/unsafe-deny_(CUDA_launches_only)-blue.svg)](https://github.com/rust-secure-code/safety-dance/)
 [![NVIDIA](https://img.shields.io/badge/NVIDIA-CUDA_sm__70%2B-76B900.svg?logo=nvidia&logoColor=white)](#limits)
@@ -164,6 +164,6 @@ at your option.
   and for published claims.
 - Plans: [ROADMAP.md](ROADMAP.md) (next: a faster forward); how a release is cut:
   [CLAUDE.md](CLAUDE.md).
-- CI runs the CPU path on the MSRV (1.88) and stable, rustdoc with private items and cargo-deny.
+- CI runs the CPU path on the MSRV (1.94) and stable, rustdoc with private items and cargo-deny.
   The CUDA tests need a GPU and run locally before each release. Releases are published from
   GitHub Actions through crates.io Trusted Publishing, after the maintainer's approval.

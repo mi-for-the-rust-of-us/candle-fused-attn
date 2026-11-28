@@ -29,9 +29,9 @@ jobs:
     strategy:
       matrix:
         include:
-          # The MSRV of the org's leaf libraries (anamnesis, hypomnesis), and this crate's floor.
-          - name: "MSRV (1.88)"
-            toolchain: "1.88"
+          # This crate's floor: candle-core 0.11.1 needs 1.94 (Cargo.toml).
+          - name: "MSRV (1.94)"
+            toolchain: "1.94"
           - name: "Stable"
             toolchain: "stable"
     steps:
