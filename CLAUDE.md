@@ -106,6 +106,8 @@ caught a script committed without its executable bit, which would have failed th
    gh release create vX.Y.Z --title vX.Y.Z --notes-file release-body.md --verify-tag
    ```
 
+9. **Update the organization pages if this release changed what they say.** The [profile and roadmap](https://github.com/mi-for-the-rust-of-us/.github) describe each crate by hand: what it does, a figure or two, what it plans next. Versions and MSRVs need nothing: they are crates.io badges. If anything else changed, open a pull request on `.github` once the crate is live. Its drift check (1st and 15th of each month) catches only what a script can see, such as a repository the pages do not name or a miscount.
+
 ## Traps Already Met
 
 - **Line endings.** `core.autocrlf` is on: files are CRLF on disk, LF in the repository. Edit with
